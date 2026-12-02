@@ -1,0 +1,425 @@
+"""Cecil HTTP API (FastAPI). Runs on the Pi Zero 2W behind Tailscale Funnel."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from cecil import __version__, auth, budget, db, notifications
+from cecil.api import media
+from cecil.api.deps import bearer_token, client_key, current_user, owner_user
+from cecil.config import get_settings, web_link
+from cecil.engine.turn import Attachment, run_turn
+
+log = logging.getLogger("cecil.api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.connect(get_settings().db_path)
+    notifications.bind_loop(asyncio.get_running_loop())
+    yield
+    db.close()
+
+
+app = FastAPI(title="Cecil", version=__version__, lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+
+def _bad(exc: Exception, code: int = 400) -> HTTPException:
+    return HTTPException(status_code=code, detail=str(exc))
+
+
+# ── Health ───────────────────────────────────────────────────────────
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    return {"status": "ok", "version": __version__, "time": datetime.now(UTC).isoformat()}
+
+
+# ── Auth ─────────────────────────────────────────────────────────────
+
+
+class LoginBody(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+class AcceptInviteBody(BaseModel):
+    token: str = Field(max_length=200)
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+    display_name: str = Field(max_length=80)
+    lang: Literal["en", "es"] = "en"
+
+
+class ResetBody(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+def _me(user: dict[str, Any]) -> dict[str, Any]:
+    return {**auth.public_user(user), "budget": budget.summary(user),
+            "unread": notifications.unread_count(user["id"])}
+
+
+@app.post("/api/auth/login")
+def login(body: LoginBody, request: Request) -> dict[str, Any]:
+    try:
+        token, user = auth.login(body.email, body.password, client_key(request))
+    except auth.AuthError as exc:
+        raise _bad(exc, 401) from exc
+    return {"token": token, "user": _me(user)}
+
+
+@app.post("/api/auth/logout")
+def logout(token: str = Depends(bearer_token)) -> dict[str, str]:
+    auth.logout(token)
+    return {"status": "ok"}
+
+
+@app.get("/api/auth/invite/{token}")
+def check_invite(token: str) -> dict[str, Any]:
+    try:
+        inv = auth.check_invite(token)
+    except auth.AuthError as exc:
+        raise _bad(exc, 404) from exc
+    return {"valid": True, "role": inv["role"], "note": inv["note"]}
+
+
+@app.post("/api/auth/accept-invite")
+def accept_invite(body: AcceptInviteBody) -> dict[str, Any]:
+    try:
+        token, user = auth.accept_invite(body.token, body.email, body.password,
+                                         body.display_name, body.lang)
+    except auth.AuthError as exc:
+        raise _bad(exc) from exc
+    notifications.notify(user["id"], "system",
+                         "Bienvenido a Cecil" if body.lang == "es" else "Welcome to Cecil",
+                         "Pregúntame lo que quieras sobre inversiones." if body.lang == "es"
+                         else "Ask me anything about investing.")
+    notifications.notify_owners("system", f"{user['display_name']} joined Cecil", user["email"])
+    return {"token": token, "user": _me(user)}
+
+
+@app.post("/api/auth/reset")
+def reset(body: ResetBody) -> dict[str, str]:
+    try:
+        auth.reset_password(body.token, body.password)
+    except auth.AuthError as exc:
+        raise _bad(exc) from exc
+    return {"status": "ok"}
+
+
+# ── Me ───────────────────────────────────────────────────────────────
+
+
+class MePatch(BaseModel):
+    lang: Literal["en", "es"] | None = None
+    display_name: str | None = Field(default=None, max_length=80)
+
+
+@app.get("/api/me")
+def me(user: dict = Depends(current_user)) -> dict[str, Any]:
+    return _me(user)
+
+
+@app.patch("/api/me")
+def patch_me(body: MePatch, user: dict = Depends(current_user)) -> dict[str, Any]:
+    if body.lang:
+        db.execute("UPDATE users SET lang = ? WHERE id = ?", (body.lang, user["id"]))
+    if body.display_name and body.display_name.strip():
+        db.execute("UPDATE users SET display_name = ? WHERE id = ?",
+                   (body.display_name.strip(), user["id"]))
+    fresh = db.query_one("SELECT * FROM users WHERE id = ?", (user["id"],))
+    return _me(fresh)  # type: ignore[arg-type]
+
+
+# ── Conversations ────────────────────────────────────────────────────
+
+
+def _own_conversation(conversation_id: int, user_id: int) -> dict[str, Any]:
+    conv = db.query_one("SELECT * FROM conversations WHERE id = ? AND user_id = ?",
+                        (conversation_id, user_id))
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return conv
+
+
+@app.get("/api/conversations")
+def list_conversations(user: dict = Depends(current_user)) -> list[dict[str, Any]]:
+    return db.query("SELECT id, title, lang, created_at, updated_at FROM conversations "
+                    "WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200", (user["id"],))
+
+
+@app.get("/api/conversations/{conversation_id}")
+def get_conversation(conversation_id: int, user: dict = Depends(current_user)) -> dict[str, Any]:
+    conv = _own_conversation(conversation_id, user["id"])
+    rows = db.query("SELECT id, role, display, created_at FROM messages WHERE "
+                    "conversation_id = ? AND display != '{}' ORDER BY id", (conversation_id,))
+    msgs = [{"id": r["id"], "role": r["role"], "created_at": r["created_at"],
+             **json.loads(r["display"])} for r in rows]
+    return {"id": conv["id"], "title": conv["title"], "lang": conv["lang"], "messages": msgs}
+
+
+class ConvPatch(BaseModel):
+    title: str = Field(max_length=120)
+
+
+@app.patch("/api/conversations/{conversation_id}")
+def rename_conversation(conversation_id: int, body: ConvPatch,
+                        user: dict = Depends(current_user)) -> dict[str, str]:
+    _own_conversation(conversation_id, user["id"])
+    db.execute("UPDATE conversations SET title = ? WHERE id = ?", (body.title, conversation_id))
+    return {"status": "ok"}
+
+
+@app.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int, user: dict = Depends(current_user)) -> dict[str, str]:
+    _own_conversation(conversation_id, user["id"])
+    db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,))
+    return {"status": "ok"}
+
+
+# ── Chat (Server-Sent Events) ────────────────────────────────────────
+
+
+class ChatBody(BaseModel):
+    conversation_id: int | None = None
+    text: str = Field(min_length=1, max_length=8000)
+    attachments: list[str] = Field(default_factory=list, max_length=6)
+    deep_dive: bool = False
+
+
+def _sse(ev: dict[str, Any]) -> bytes:
+    return f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode()
+
+
+@app.post("/api/chat")
+async def chat(body: ChatBody, user: dict = Depends(current_user)) -> StreamingResponse:
+    if body.conversation_id is not None:
+        _own_conversation(body.conversation_id, user["id"])
+    atts = []
+    for upload_id in body.attachments:
+        up = db.query_one("SELECT * FROM uploads WHERE id = ? AND user_id = ?",
+                          (upload_id, user["id"]))
+        if not up or up["kind"] != "image":
+            raise HTTPException(status_code=400, detail="Attachment not found.")
+        atts.append(Attachment(upload_id=up["id"], kind="image", mime=up["mime"]))
+
+    queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+    listener = {"connected": True}
+
+    async def produce() -> None:
+        last: dict[str, Any] = {}
+        try:
+            async for ev in run_turn(user=user, conversation_id=body.conversation_id,
+                                     text=body.text.strip(), attachments=atts,
+                                     deep_dive=body.deep_dive):
+                last = ev
+                await queue.put(ev)
+        except Exception:
+            log.exception("turn crashed")
+            await queue.put({"type": "error", "message": "Something went wrong. Please try "
+                                                          "again."})
+        finally:
+            await queue.put(None)
+            if not listener["connected"] and last.get("type") == "done" and last.get("message_id"):
+                es = user.get("lang") == "es"
+                notifications.notify(
+                    user["id"], "system",
+                    "Tu respuesta está lista" if es else "Your answer is ready",
+                    (last.get("title") or "")[:120],
+                    f"/chat/?c={last.get('conversation_id')}",
+                )
+
+    # The turn runs to completion even if the browser disconnects, so history stays
+    # consistent and the answer is waiting when the user comes back.
+    task = asyncio.create_task(produce())
+
+    async def stream():
+        try:
+            while True:
+                try:
+                    ev = await asyncio.wait_for(queue.get(), timeout=5)
+                except TimeoutError:
+                    yield _sse({"type": "ping"})
+                    continue
+                if ev is None:
+                    break
+                yield _sse(ev)
+        finally:
+            if not task.done():
+                listener["connected"] = False
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ── Media ────────────────────────────────────────────────────────────
+
+
+@app.post("/api/uploads")
+async def upload(file: UploadFile = File(...), user: dict = Depends(current_user)) -> dict:
+    data = await file.read()
+    try:
+        return media.save_image(user["id"], data, file.content_type or "", file.filename)
+    except media.MediaError as exc:
+        raise _bad(exc) from exc
+
+
+@app.get("/api/uploads/{upload_id}")
+def get_upload(upload_id: str, user: dict = Depends(current_user)) -> FileResponse:
+    up = db.query_one("SELECT * FROM uploads WHERE id = ? AND user_id = ?", (upload_id, user["id"]))
+    if not up:
+        raise HTTPException(status_code=404, detail="Not found.")
+    return FileResponse(get_settings().uploads_dir / up["id"], media_type=up["mime"])
+
+
+@app.post("/api/transcribe")
+async def transcribe(file: UploadFile = File(...), lang: str | None = Form(None),
+                     user: dict = Depends(current_user)) -> dict[str, str]:
+    data = await file.read()
+    try:
+        text = await media.transcribe(user["id"], data, file.content_type or "", lang)
+    except media.MediaError as exc:
+        raise _bad(exc) from exc
+    return {"text": text}
+
+
+# ── Notifications ────────────────────────────────────────────────────
+
+
+class ReadBody(BaseModel):
+    ids: list[int] | None = None
+
+
+@app.get("/api/notifications")
+def get_notifications(before: int | None = None,
+                      user: dict = Depends(current_user)) -> dict[str, Any]:
+    return {"items": notifications.list_for(user["id"], 50, before),
+            "unread": notifications.unread_count(user["id"])}
+
+
+@app.post("/api/notifications/read")
+def read_notifications(body: ReadBody, user: dict = Depends(current_user)) -> dict[str, int]:
+    notifications.mark_read(user["id"], body.ids)
+    return {"unread": notifications.unread_count(user["id"])}
+
+
+@app.get("/api/notifications/stream")
+async def notification_stream(user: dict = Depends(current_user)) -> StreamingResponse:
+    q = notifications.subscribe(user["id"])
+
+    async def stream():
+        try:
+            yield _sse({"type": "hello", "unread": notifications.unread_count(user["id"])})
+            while True:
+                try:
+                    item = await asyncio.wait_for(q.get(), timeout=25)
+                    yield _sse({"type": "notification", "item": item})
+                except TimeoutError:
+                    yield _sse({"type": "ping"})
+        finally:
+            notifications.unsubscribe(user["id"], q)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ── Admin (owner only) ───────────────────────────────────────────────
+
+
+class InviteBody(BaseModel):
+    role: Literal["friend", "owner"] = "friend"
+    note: str = Field(default="", max_length=120)
+
+
+class UserPatch(BaseModel):
+    monthly_cap_usd: float | None = Field(default=None, ge=0, le=1000)
+    disabled: bool | None = None
+
+
+@app.post("/api/admin/invites")
+def make_invite(body: InviteBody, owner: dict = Depends(owner_user)) -> dict[str, str]:
+    token = auth.create_invite(owner["id"], body.role, body.note)
+    return {"url": web_link("invite", token)}
+
+
+@app.get("/api/admin/users")
+def admin_users(owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    users = db.query("SELECT * FROM users ORDER BY id")
+    s = get_settings()
+    return {
+        "users": [{**auth.public_user(u), "disabled": bool(u["disabled"]),
+                   "monthly_cap_usd": u["monthly_cap_usd"],
+                   "spent_this_month_usd": round(budget.spent_this_month(u["id"]), 4)}
+                  for u in users],
+        "friends_pool": {"spent_usd": round(budget.friends_spent_this_month(), 4),
+                         "cap_usd": s.friends_pool_monthly_usd,
+                         "default_friend_cap_usd": s.friend_default_monthly_usd},
+    }
+
+
+@app.patch("/api/admin/users/{user_id}")
+def admin_patch_user(user_id: int, body: UserPatch,
+                     owner: dict = Depends(owner_user)) -> dict[str, str]:
+    if user_id == owner["id"] and body.disabled:
+        raise HTTPException(status_code=400, detail="You can't disable yourself.")
+    if body.monthly_cap_usd is not None:
+        db.execute("UPDATE users SET monthly_cap_usd = ? WHERE id = ?",
+                   (body.monthly_cap_usd, user_id))
+    if body.disabled is not None:
+        db.execute("UPDATE users SET disabled = ? WHERE id = ?", (int(body.disabled), user_id))
+        if body.disabled:
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    return {"status": "ok"}
+
+
+@app.post("/api/admin/users/{user_id}/reset")
+def admin_reset_link(user_id: int, owner: dict = Depends(owner_user)) -> dict[str, str]:
+    if not db.query_one("SELECT id FROM users WHERE id = ?", (user_id,)):
+        raise HTTPException(status_code=404, detail="User not found.")
+    token = auth.create_reset(user_id, owner["id"])
+    return {"url": web_link("reset", token)}
+
+
+@app.get("/api/admin/usage")
+def admin_usage(owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    rows = db.query(
+        """SELECT COALESCE(x.display_name, 'system') AS who, u.purpose, u.model,
+                  COUNT(*) AS calls, ROUND(SUM(u.cost_usd), 4) AS cost_usd
+           FROM usage u LEFT JOIN users x ON x.id = u.user_id
+           WHERE u.created_at >= ? GROUP BY who, u.purpose, u.model ORDER BY cost_usd DESC""",
+        (budget.month_start_iso(),))
+    return {"month_start": budget.month_start_iso(), "rows": rows}
+
+
+# ── Web UI (optional) ────────────────────────────────────────────────
+# On the Pi, the static web export (web/out) can be served from this same process,
+# so the site keeps working without Vercel. Mounted last so /api/* wins.
+
+_web_dir = get_settings().web_dir
+if _web_dir is not None:
+    if (_web_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=_web_dir, html=True), name="web")
+    else:
+        log.warning("WEB_DIR %s has no index.html - not serving the web UI", _web_dir)

@@ -1,0 +1,49 @@
+import type { Metadata, Viewport } from "next";
+import { DM_Sans, Fraunces } from "next/font/google";
+import { Suspense } from "react";
+import { AppProvider } from "@/components/AppProvider";
+import { Splash } from "@/components/Splash";
+import { Toaster } from "@/components/Toaster";
+import "./globals.css";
+
+const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  axes: ["SOFT", "WONK", "opsz"],
+});
+
+export const metadata: Metadata = {
+  title: "Cecil",
+  description: "Plain-spoken investing research for everyday investors.",
+  icons: { icon: "/brand/favicon.ico", apple: "/brand/apple-touch-icon.png" },
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  // Use the whole screen on notched phones (we pad with safe-area insets), and let
+  // Android shrink the layout when the keyboard opens so the composer stays visible.
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f3ead3" },
+    { media: "(prefers-color-scheme: dark)", color: "#18203a" },
+  ],
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en" className={`${dmSans.variable} ${fraunces.variable} h-full`}>
+      <body className="min-h-dvh">
+        <Suspense fallback={<Splash />}>
+          <AppProvider>
+            {children}
+            <Toaster />
+          </AppProvider>
+        </Suspense>
+      </body>
+    </html>
+  );
+}

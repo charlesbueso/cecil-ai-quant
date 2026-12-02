@@ -1,0 +1,27 @@
+[Unit]
+Description=Cecil API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=charles
+WorkingDirectory=/home/charles/cecil/backend
+Environment=CECIL_DATA_DIR=/home/charles/cecil-data
+Environment=XDG_CACHE_HOME=/home/charles/cecil-data/cache
+# Serve the web UI from the Pi too (build web/out on the PC, copy it here):
+# Environment=WEB_DIR=/home/charles/cecil/web/out
+ExecStart=/home/charles/cecil/.venv/bin/cecil serve --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+# The Zero 2W has 512 MB of RAM - keep Cecil from starving the system.
+MemoryHigh=260M
+MemoryMax=320M
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/charles/cecil-data
+
+[Install]
+WantedBy=multi-user.target

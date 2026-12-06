@@ -52,7 +52,10 @@ def main() -> int:
     signer = Signer.load(certificate=args.cer.read_bytes(), key=args.key.read_bytes(), password=password)
     del password
     sat = SAT(signer=signer)
-    rfc = signer.rfc
+    if signer.rfc is None:
+        print("Ese .cer no trae RFC. ¿Es el de tu e.firma (no el del sello digital)?", file=sys.stderr)
+        return 2
+    rfc = str(signer.rfc)  # satcfdi gives an RFC object; the SAT calls want the plain string
     print(f"RFC: {rfc}")
     args.out.mkdir(parents=True, exist_ok=True)
     state_file = args.out / "solicitudes.json"

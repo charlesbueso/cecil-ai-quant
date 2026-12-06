@@ -13,9 +13,22 @@ const fraunces = Fraunces({
   axes: ["SOFT", "WONK", "opsz"],
 });
 
+const DESCRIPTION = "Tu analista de inversiones. Ideas concretas, con números y sin rodeos.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://cecil.carlosbuesojr.com"),
   title: "Cecil",
-  description: "Plain-spoken investing research for everyday investors.",
+  description: DESCRIPTION,
+  // Link previews (WhatsApp, iMessage, Slack, X). Cards come from web/scripts/make-og.py.
+  openGraph: {
+    type: "website",
+    siteName: "Cecil",
+    locale: "es_MX",
+    title: "Cecil",
+    description: DESCRIPTION,
+    images: [{ url: "/og/cecil.jpg", width: 1200, height: 630, alt: "Cecil, con el retrato de Facundo" }],
+  },
+  twitter: { card: "summary_large_image", title: "Cecil", description: DESCRIPTION, images: ["/og/cecil.jpg"] },
   icons: { icon: "/brand/favicon.ico", apple: "/brand/apple-touch-icon.png" },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Cecil", statusBarStyle: "default" },

@@ -128,6 +128,15 @@ def test_friend_budget_blocks_before_calling_the_model(client, friend, fake_clau
     assert db.query_one("SELECT status FROM turns")["status"] == "budget"
 
 
+def test_friends_are_limited_per_person_not_by_a_shared_pool(client, friend, make_user, fake_claude):
+    other = make_user("big@test.io", "big-password-123", "Big")
+    db.execute("INSERT INTO usage (user_id, purpose, model, cost_usd) VALUES (?, 'chat', 'x', 500)", (other,))
+    fake_claude.turns = [([text("hola")], "end_turn")]
+    evs = chat(client, friend, "hola")
+    assert not any(e["type"] == "notice" for e in evs)
+    assert db.query_one("SELECT status FROM turns")["status"] != "budget"
+
+
 def test_deep_dive_is_owner_only(client, friend, fake_claude):
     fake_claude.turns = [([text("ok")], "end_turn")]
     evs = chat(client, friend, "analiza a fondo", deep_dive=True)

@@ -166,6 +166,8 @@ def create_invite(created_by: int | None, role: str = "friend", note: str = "",
 
 
 def create_reset(user_id: int, created_by: int, hours: int = 48) -> str:
+    """A one-time access link. Any earlier unused link for the same person stops working."""
+    db.execute("DELETE FROM tokens WHERE kind = 'reset' AND user_id = ? AND used_at IS NULL", (user_id,))
     token = secrets.token_urlsafe(24)
     db.execute(
         "INSERT INTO tokens (token_hash, kind, user_id, created_by, expires_at) VALUES (?,?,?,?,?)",

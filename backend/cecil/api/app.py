@@ -656,9 +656,8 @@ def admin_users(owner: dict = Depends(owner_user)) -> dict[str, Any]:
                    "from_v1": u["id"] in v1, "last_active": last.get(u["id"]),
                    "access_request_id": pending.get(u["id"])}
                   for u in users],
-        "friends_pool": {"spent_usd": round(budget.friends_spent_this_month(), 4),
-                         "cap_usd": s.friends_pool_monthly_usd,
-                         "default_friend_cap_usd": s.friend_default_monthly_usd},
+        "friends": {"spent_usd": round(budget.friends_spent_this_month(), 4),
+                    "default_cap_usd": s.friend_default_monthly_usd},
     }
 
 

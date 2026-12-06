@@ -1,7 +1,7 @@
 """Spend tracking and limits.
 
 - The owner is never blocked (they get a notification past a monthly threshold).
-- Friends share a monthly pool (default $15) and each has a personal ceiling.
+- Each friend has a personal monthly ceiling (default $5, set per person in Admin).
 - Opus (deep dive) is owner-only - enforced in the engine too.
 """
 
@@ -55,6 +55,7 @@ def spent_this_month(user_id: int) -> float:
 
 
 def friends_spent_this_month() -> float:
+    """All friends together this month (shown in Admin; not a limit)."""
     row = db.query_one(
         """SELECT COALESCE(SUM(u.cost_usd), 0) AS s FROM usage u JOIN users x ON x.id = u.user_id
            WHERE x.role = 'friend' AND u.created_at >= ?""",
@@ -67,7 +68,7 @@ def friends_spent_this_month() -> float:
 class BudgetCheck:
     allowed: bool
     remaining_usd: float | None  # None = unlimited (owner)
-    reason: str = ""  # "pool" | "personal" when blocked
+    reason: str = ""  # "personal" when blocked
 
 
 def check(user: dict, estimated_usd: float) -> BudgetCheck:
@@ -76,13 +77,9 @@ def check(user: dict, estimated_usd: float) -> BudgetCheck:
     s = get_settings()
     personal_cap = user.get("monthly_cap_usd") or s.friend_default_monthly_usd
     personal_left = personal_cap - spent_this_month(user["id"])
-    pool_left = s.friends_pool_monthly_usd - friends_spent_this_month()
-    remaining = min(personal_left, pool_left)
-    if pool_left < estimated_usd:
-        return BudgetCheck(False, max(remaining, 0.0), "pool")
     if personal_left < estimated_usd:
-        return BudgetCheck(False, max(remaining, 0.0), "personal")
-    return BudgetCheck(True, remaining)
+        return BudgetCheck(False, max(personal_left, 0.0), "personal")
+    return BudgetCheck(True, personal_left)
 
 
 def summary(user: dict) -> dict:
@@ -91,9 +88,4 @@ def summary(user: dict) -> dict:
     if user["role"] == "owner":
         return {"spent_usd": round(spent, 4), "cap_usd": None}
     cap = user.get("monthly_cap_usd") or s.friend_default_monthly_usd
-    return {
-        "spent_usd": round(spent, 4),
-        "cap_usd": cap,
-        "pool_spent_usd": round(friends_spent_this_month(), 4),
-        "pool_cap_usd": s.friends_pool_monthly_usd,
-    }
+    return {"spent_usd": round(spent, 4), "cap_usd": cap}

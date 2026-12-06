@@ -78,6 +78,17 @@ def test_reset_link_greets_signs_in_and_changes_email(client, owner, make_user):
     assert client.post("/api/auth/reset", json={"token": tok, "password": "x" * 12}).status_code == 400
 
 
+def test_a_new_access_link_replaces_the_unsent_one(client, owner):
+    uid = db.execute(
+        "INSERT INTO users (email, password_hash, display_name, role) "
+        "VALUES ('eto@test.io', '!none', 'Eto', 'friend')"
+    )
+    old = client.post(f"/api/admin/users/{uid}/reset", headers=owner).json()["url"].split("?t=")[1]
+    new = client.post(f"/api/admin/users/{uid}/reset", headers=owner).json()["url"].split("?t=")[1]
+    assert client.get(f"/api/auth/reset/{old}").status_code == 404
+    assert client.get(f"/api/auth/reset/{new}").json()["display_name"] == "Eto"
+
+
 def test_imported_account_without_password_cannot_log_in(client):
     db.execute(
         "INSERT INTO users (email, password_hash, display_name, role) "

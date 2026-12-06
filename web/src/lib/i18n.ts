@@ -104,7 +104,7 @@ const en = {
   budgetTitle: "This month",
   spent: "Spent",
   yourLimit: "Your limit",
-  sharedPool: "Shared friends pool",
+  friendsMonth: "All friends this month",
   noLimit: "No limit (owner)",
   resetsOn1st: "Budgets reset on the 1st of each month.",
 
@@ -257,7 +257,7 @@ const es: Dict = {
   budgetTitle: "Este mes",
   spent: "Gastado",
   yourLimit: "Tu límite",
-  sharedPool: "Bolsa compartida de amigos",
+  friendsMonth: "Todos los amigos este mes",
   noLimit: "Sin límite (dueño)",
   resetsOn1st: "Los presupuestos se renuevan el día 1 de cada mes.",
 

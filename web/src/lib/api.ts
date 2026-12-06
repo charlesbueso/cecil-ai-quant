@@ -21,8 +21,6 @@ export type Lang = "en" | "es";
 export interface Budget {
   spent_usd: number;
   cap_usd: number | null;
-  pool_spent_usd?: number;
-  pool_cap_usd?: number;
 }
 
 export interface Me {
@@ -597,7 +595,7 @@ export const api = {
   adminUsers: () =>
     json<{
       users: AdminUser[];
-      friends_pool: { spent_usd: number; cap_usd: number; default_friend_cap_usd: number };
+      friends: { spent_usd: number; default_cap_usd: number };
     }>("/api/admin/users"),
   adminPatchUser: (id: number, data: { monthly_cap_usd?: number; disabled?: boolean }) =>
     json(`/api/admin/users/${id}`, { method: "PATCH", body: body(data) }),

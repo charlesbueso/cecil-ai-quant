@@ -116,12 +116,7 @@ function Settings() {
               <span className="text-muted">· {t.noLimit}</span>
             </p>
           ) : (
-            <>
-              <Meter label={t.yourLimit} spent={b.spent_usd} cap={b.cap_usd} />
-              {b.pool_cap_usd ? (
-                <Meter label={t.sharedPool} spent={b.pool_spent_usd ?? 0} cap={b.pool_cap_usd} />
-              ) : null}
-            </>
+            <Meter label={t.yourLimit} spent={b.spent_usd} cap={b.cap_usd} />
           )}
           <p className="text-sm text-muted">{t.resetsOn1st}</p>
         </section>

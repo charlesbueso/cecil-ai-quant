@@ -36,7 +36,7 @@ APIs (trusted to answer, **not** trusted for content: news and web pages are dat
 | Stolen session token | 256-bit random, hashed at rest, "sign out everywhere", deleted on disable/reset | `test_auth.py` |
 | One friend reading another's data | Every query filters by the signed-in user; ids from the URL are re-checked | `test_authz.py` |
 | A friend calling owner endpoints | `owner_user` dependency on every `/api/admin/*` route | `test_authz.py` |
-| Running up the bill | Per-user chat limits (20/h, 100/day), media limits, monthly caps per user and for the shared pool | `test_security.py`, `test_engine.py` |
+| Running up the bill | Per-user chat limits (20/h, 100/day), media limits, a monthly cap per user (default $5, set in Admin) | `test_security.py`, `test_engine.py` |
 | XSS → token theft | No raw HTML is ever rendered (Markdown only, no `rehype-raw`, no `dangerouslySetInnerHTML`), strict CSP, `connect-src 'self'` | header drift test |
 | Clickjacking | `frame-ancestors 'none'`, `X-Frame-Options: DENY` | `test_security.py` |
 | Malicious uploads | Image types only, decoded and re-encoded (drops EXIF/GPS and payloads), size cap enforced before reading the body | `test_features.py`, `test_security.py` |

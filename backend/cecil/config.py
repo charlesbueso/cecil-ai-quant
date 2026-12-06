@@ -39,8 +39,7 @@ class Settings(BaseSettings):
     model_worker: str = "claude-haiku-5-5"  # translation, extraction
 
     # ── Budgets (USD) ────────────────────────────────────────────────
-    friends_pool_monthly_usd: float = 15.0  # shared by all non-owner users
-    friend_default_monthly_usd: float = 5.0  # per-friend ceiling inside the pool
+    friend_default_monthly_usd: float = 5.0  # per-friend ceiling unless Admin sets another
     owner_monthly_notice_usd: float = 25.0  # owner is never blocked, only notified
 
     # ── HTTP ─────────────────────────────────────────────────────────

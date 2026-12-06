@@ -96,7 +96,7 @@ function Admin() {
   const [note, setNote] = useState("");
   const [invite, setInvite] = useState<string | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [pool, setPool] = useState<{ spent_usd: number; cap_usd: number } | null>(null);
+  const [pool, setPool] = useState<{ spent_usd: number; default_cap_usd: number } | null>(null);
   const [usage, setUsage] = useState<
     { who: string; purpose: string; model: string; calls: number; cost_usd: number }[]
   >([]);
@@ -118,7 +118,7 @@ function Admin() {
       Promise.all([api.adminUsers(), api.adminUsage()])
         .then(([u, g]) => {
           setUsers(u.users);
-          setPool(u.friends_pool);
+          setPool(u.friends);
           setUsage(g.rows);
         })
         .catch(handleError),
@@ -139,7 +139,7 @@ function Admin() {
     Promise.all([api.adminUsers(), api.adminUsage()])
       .then(([u, g]) => {
         setUsers(u.users);
-        setPool(u.friends_pool);
+        setPool(u.friends);
         setUsage(g.rows);
       })
       .catch(handleError);
@@ -237,7 +237,7 @@ function Admin() {
             <h2 className="font-display text-2xl font-black">{t.users}</h2>
             {pool ? (
               <span className="text-sm text-muted tabular-nums">
-                {t.sharedPool}: {usd(pool.spent_usd)} / {usd(pool.cap_usd)}
+                {t.friendsMonth}: {usd(pool.spent_usd)}
               </span>
             ) : null}
           </div>
@@ -285,7 +285,7 @@ function Admin() {
                         max={1000}
                         step={0.5}
                         defaultValue={u.monthly_cap_usd ?? ""}
-                        placeholder="5"
+                        placeholder={String(pool?.default_cap_usd ?? 5)}
                         aria-label={t.monthlyCap}
                         className="field w-24 py-1.5 text-base"
                         onBlur={(e) => {

@@ -53,7 +53,6 @@ ROUTE_LABEL = {
 MSG = {
     "en": {
         "understanding": "Understanding your question",
-        "pool": "Cecil's shared monthly budget for friends is used up. It resets on the 1st.",
         "personal": "You've reached your monthly Cecil budget. It resets on the 1st.",
         "refusal": "I can't help with that request. Try rephrasing it.",
         "max_tokens": "(My answer was cut short - ask me to continue.)",
@@ -63,8 +62,6 @@ MSG = {
     },
     "es": {
         "understanding": "Entendiendo tu pregunta",
-        "pool": "El presupuesto mensual compartido de Cecil para amigos se agotó. Se renueva "
-                "el día 1.",
         "personal": "Llegaste a tu presupuesto mensual de Cecil. Se renueva el día 1.",
         "refusal": "No puedo ayudar con esa solicitud. Intenta reformularla.",
         "max_tokens": "(Mi respuesta quedó cortada - pídeme que continúe.)",

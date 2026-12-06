@@ -10,9 +10,9 @@ Environment=CECIL_DATA_DIR=/home/charles/cecil-data
 Environment=XDG_CACHE_HOME=/home/charles/cecil-data/cache
 # The web UI (web/out, built on the PC and copied here) is served by this same process.
 Environment=WEB_DIR=/home/charles/cecil/web/out
-# LAN access for now (http://cecil.local:8000). Switch to 127.0.0.1 once Tailscale Funnel fronts it.
-# One worker only: 415 MiB of RAM.
-ExecStart=/home/charles/cecil/.venv/bin/cecil serve --host 0.0.0.0 --port 8000
+# Localhost only: the public path is Vercel -> Tailscale Funnel -> 127.0.0.1:8000 (HTTPS end to end).
+# Nothing on the LAN can reach it over plain HTTP. One worker only: 415 MiB of RAM.
+ExecStart=/home/charles/cecil/.venv/bin/cecil serve --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5
 # The Zero 2W has 512 MB of RAM - keep Cecil from starving the system.

@@ -6,6 +6,7 @@ import { useApp } from "@/components/AppProvider";
 import { Shell } from "@/components/Shell";
 import { useSearchParams } from "next/navigation";
 import { ACC } from "@/components/account/copy";
+import { SecurityCard } from "@/components/admin/SecurityCard";
 import { api, type AccessLink, type AdminUser } from "@/lib/api";
 import { timeAgo } from "@/lib/i18n";
 
@@ -355,6 +356,8 @@ function Admin() {
             </ul>
           )}
         </section>
+
+        <SecurityCard />
       </div>
     </div>
   );

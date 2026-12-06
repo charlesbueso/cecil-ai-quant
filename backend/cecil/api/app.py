@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -27,6 +27,7 @@ from cecil import (
     notifications,
     profile,
     push,
+    security,
     today,
 )
 from cecil.api import media
@@ -47,6 +48,7 @@ async def lifespan(app: FastAPI):
     except Exception:
         log.exception("analytics backfill failed")
     notifications.bind_loop(asyncio.get_running_loop())
+    security.install_error_alerts()
     if not os.environ.get("CECIL_NO_BACKGROUND"):
         today.start_background()
     yield
@@ -62,6 +64,23 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+    response = security.reject_early(request.method, path, request.headers.get("content-length"),
+                                     client_key(request))
+    if response is None:
+        response = await call_next(request)
+    security.apply_headers(path, response.headers)
+    return response
+
+
+@app.exception_handler(security.RateLimited)
+async def rate_limited(request: Request, exc: security.RateLimited) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=429,
+                        headers={"Retry-After": str(exc.retry_after)})
 
 
 def _bad(exc: Exception, code: int = 400) -> HTTPException:
@@ -122,10 +141,13 @@ def _me(user: dict[str, Any]) -> dict[str, Any]:
 
 @app.post("/api/auth/login")
 def login(body: LoginBody, request: Request) -> dict[str, Any]:
+    ip = client_key(request)
     try:
-        token, user = auth.login(body.email, body.password, client_key(request))
+        token, user = auth.login(body.email, body.password, ip)
     except auth.AuthError as exc:
+        security.audit("login_failed", target=body.email.strip().lower(), ip=ip)
         raise _bad(exc, 401) from exc
+    security.audit("login", actor_id=user["id"], ip=ip)
     return {"token": token, "user": _me(user)}
 
 
@@ -173,6 +195,8 @@ def reset(body: ResetBody) -> dict[str, Any]:
         token, user = auth.reset_password(body.token, body.password, body.email or None)
     except auth.AuthError as exc:
         raise _bad(exc) from exc
+    security.audit("password_reset", actor_id=user["id"],
+                   detail="email changed" if body.email else None)
     return {"token": token, "user": _me(user)}
 
 
@@ -183,6 +207,8 @@ def recover(body: RecoverBody, request: Request) -> dict[str, str]:
         rid = auth.request_access(body.email, client_key(request))
     except auth.AuthError as exc:
         raise _bad(exc, 429) from exc
+    security.audit("access_requested", target=body.email.strip().lower(), ip=client_key(request),
+                   detail="known" if rid else "unknown or duplicate")
     if rid:
         u = db.query_one("SELECT u.display_name, u.lang FROM access_requests r JOIN users u ON "
                          "u.id = r.user_id WHERE r.id = ?", (rid,))
@@ -234,7 +260,9 @@ def change_password(body: PasswordBody, user: dict = Depends(current_user),
     try:
         auth.change_password(user, body.current, body.new, token)
     except auth.AuthError as exc:
+        security.audit("password_change_failed", actor_id=user["id"])
         raise _bad(exc) from exc
+    security.audit("password_changed", actor_id=user["id"])
     return {"status": "ok"}
 
 
@@ -244,6 +272,7 @@ def change_email(body: EmailBody, user: dict = Depends(current_user)) -> dict[st
         auth.change_email(user, body.password, body.email)
     except auth.AuthError as exc:
         raise _bad(exc) from exc
+    security.audit("email_changed", actor_id=user["id"], target=body.email.strip().lower())
     fresh = db.query_one("SELECT * FROM users WHERE id = ?", (user["id"],))
     return _me(fresh)  # type: ignore[arg-type]
 
@@ -251,6 +280,7 @@ def change_email(body: EmailBody, user: dict = Depends(current_user)) -> dict[st
 @app.post("/api/me/logout-all")
 def logout_all(user: dict = Depends(current_user)) -> dict[str, str]:
     auth.logout_everywhere(user["id"])
+    security.audit("logout_everywhere", actor_id=user["id"])
     return {"status": "ok"}
 
 
@@ -326,6 +356,7 @@ def _sse(ev: dict[str, Any]) -> bytes:
 
 @app.post("/api/chat")
 async def chat(body: ChatBody, user: dict = Depends(current_user)) -> StreamingResponse:
+    security.check_chat(user)
     if body.conversation_id is not None:
         _own_conversation(body.conversation_id, user["id"])
     atts = []
@@ -390,7 +421,8 @@ async def chat(body: ChatBody, user: dict = Depends(current_user)) -> StreamingR
 
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...), user: dict = Depends(current_user)) -> dict:
-    data = await file.read()
+    security.check_media(user)
+    data = await file.read(security.MAX_BODY_BYTES + 1)  # bounded: never buffer more
     try:
         return media.save_image(user["id"], data, file.content_type or "", file.filename)
     except media.MediaError as exc:
@@ -408,7 +440,8 @@ def get_upload(upload_id: str, user: dict = Depends(current_user)) -> FileRespon
 @app.post("/api/transcribe")
 async def transcribe(file: UploadFile = File(...), lang: str | None = Form(None),
                      user: dict = Depends(current_user)) -> dict[str, str]:
-    data = await file.read()
+    security.check_media(user)
+    data = await file.read(security.MAX_BODY_BYTES + 1)  # bounded: never buffer more
     try:
         text = await media.transcribe(user["id"], data, file.content_type or "", lang)
     except media.MediaError as exc:
@@ -570,6 +603,7 @@ class UserPatch(BaseModel):
 @app.post("/api/admin/invites")
 def make_invite(body: InviteBody, owner: dict = Depends(owner_user)) -> dict[str, str]:
     token = auth.create_invite(owner["id"], body.role, body.note)
+    security.audit("invite_created", actor_id=owner["id"], detail=body.note)
     return {"url": web_link("invite", token)}
 
 
@@ -602,6 +636,8 @@ def admin_patch_user(user_id: int, body: UserPatch,
                      owner: dict = Depends(owner_user)) -> dict[str, str]:
     if user_id == owner["id"] and body.disabled:
         raise HTTPException(status_code=400, detail="You can't disable yourself.")
+    security.audit("user_updated", actor_id=owner["id"], target=str(user_id),
+                   detail=body.model_dump_json(exclude_none=True))
     if body.monthly_cap_usd is not None:
         db.execute("UPDATE users SET monthly_cap_usd = ? WHERE id = ?",
                    (body.monthly_cap_usd, user_id))
@@ -620,10 +656,16 @@ def admin_reset_link(user_id: int, owner: dict = Depends(owner_user)) -> dict[st
         raise HTTPException(status_code=404, detail="User not found.")
     first_time = u["password_hash"].startswith("!")
     token = auth.create_reset(user_id, owner["id"], hours=24 * 7 if first_time else 48)
+    security.audit("access_link_created", actor_id=owner["id"], target=str(user_id))
     db.execute("UPDATE access_requests SET handled_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
                "WHERE user_id = ? AND handled_at IS NULL", (user_id,))
     return {"url": web_link("reset", token), "display_name": u["display_name"],
             "first_time": first_time, "lang": u["lang"], "valid_hours": 24 * 7 if first_time else 48}
+
+
+@app.get("/api/admin/audit")
+def admin_audit(owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return security.recent_audit(100)
 
 
 @app.get("/api/admin/access-requests")

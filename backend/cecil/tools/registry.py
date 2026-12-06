@@ -81,8 +81,8 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
                        "target and stop prices, reward-to-risk, and how often over the last 6 "
                        "months, 2 years and 5 years the target was hit before the stop within the "
                        "horizon, plus the expected value per trade and the best gain the price "
-                       "reached within the horizon about one time in three (ignoring the stop). Use it to check every pick "
-                       "before recommending it.",
+                       "reached within the horizon about one time in three (ignoring the stop). "
+                       "Use it to check every pick before recommending it.",
         "input_schema": _obj({
             "ticker": _TICKER,
             "horizon_days": {"type": "integer", "description": "Trading days, 2-60."},

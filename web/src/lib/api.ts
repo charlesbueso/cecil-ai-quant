@@ -49,6 +49,22 @@ export interface AdminUser extends Omit<Me, "budget" | "unread" | "fx_usdmxn"> {
   access_request_id: number | null;
 }
 
+export interface AuditEvent {
+  id: number;
+  at: string;
+  action: string;
+  actor: string | null;
+  actor_id: number | null;
+  target: string;
+  ip: string;
+  detail: string;
+}
+
+export interface AuditLog {
+  events: AuditEvent[];
+  failed_logins_24h: number;
+}
+
 export interface AccessLink {
   url: string;
   display_name: string;
@@ -552,6 +568,7 @@ export const api = {
     json<{ id: number; user_id: number; email: string; created_at: string; display_name: string }[]>(
       "/api/admin/access-requests",
     ),
+  audit: () => json<AuditLog>("/api/admin/audit"),
   analytics: (days: number) => json<Analytics>(`/api/admin/analytics?days=${days}`),
   analyticsUser: (id: number, days: number) =>
     json<AnalyticsUser>(`/api/admin/analytics/users/${id}?days=${days}`),

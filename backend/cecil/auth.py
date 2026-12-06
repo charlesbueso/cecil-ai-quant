@@ -197,7 +197,8 @@ def accept_invite(token: str, email: str, password: str, display_name: str,
         db.execute("UPDATE tokens SET used_at = ? WHERE token_hash = ?",
                    (_iso(_now()), invite["token_hash"]))
     user = db.query_one("SELECT * FROM users WHERE id = ?", (user_id,))
-    assert user
+    if user is None:
+        raise AuthError("Account not found.")
     return new_session(user_id), user
 
 
@@ -239,7 +240,8 @@ def reset_password(token: str, new_password: str, new_email: str | None = None
         db.execute("UPDATE access_requests SET handled_at = ? WHERE user_id = ? AND "
                    "handled_at IS NULL", (_iso(_now()), uid))
     user = db.query_one("SELECT * FROM users WHERE id = ?", (uid,))
-    assert user
+    if user is None:
+        raise AuthError("Account not found.")
     return new_session(uid), user
 
 

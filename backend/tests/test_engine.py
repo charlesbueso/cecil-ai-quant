@@ -1,0 +1,135 @@
+"""The chat engine end to end, with a scripted fake Claude (no network)."""
+
+from conftest import sse_events, text, tool
+
+from cecil import db
+from cecil.engine.turn import load_api_history
+
+
+def chat(client, headers, msg, **kw):
+    with client.stream(
+        "POST", "/api/chat", json={"text": msg, "attachments": [], **kw}, headers=headers
+    ) as r:
+        assert r.status_code == 200
+        return sse_events(r)
+
+
+def test_simple_answer_is_logged_with_usage(client, friend, fake_claude):
+    fake_claude.turns = [([text("Apple cerró en $200 USD.")], "end_turn")]
+    evs = chat(client, friend, "¿A cuánto está Apple?")
+    kinds = [e["type"] for e in evs]
+    assert kinds[0] == "step" and "route" in kinds and kinds[-1] == "done"
+    assert "".join(e["delta"] for e in evs if e["type"] == "text") == "Apple cerró en $200 USD."
+    done = evs[-1]
+    turn = db.query_one("SELECT * FROM turns ORDER BY id DESC LIMIT 1")
+    assert turn["status"] == "ok" and turn["conversation_id"] == done["conversation_id"]
+    calls = db.query("SELECT purpose, turn_id FROM usage")
+    assert {c["purpose"] for c in calls} == {"judge", "chat"}
+    assert all(c["turn_id"] == turn["id"] for c in calls)
+
+
+def test_turn_notes_carry_pesos_and_profile(client, friend, fake_claude):
+    from cecil import profile
+
+    uid = db.query_one("SELECT id FROM users WHERE email = 'friend@test.io'")["id"]
+    profile.save(uid, {"style": ["swing"], "broker": ["gbm"]})
+    fake_claude.turns = [([text("ok")], "end_turn")]
+    chat(client, friend, "hola")
+    sent = [c for c in fake_claude.calls if c["kind"] == "chat"][0]["messages"]
+    notes = sent[-1]["content"]
+    assert "USD/MXN rate is 20.00" in notes and "Mexican Spanish" in notes
+    assert "swing trading" in notes and "GBM+" in notes
+
+
+def test_picks_request_never_clarifies(client, friend, fake_claude):
+    fake_claude.judge = {
+        "route": "clarify",
+        "wants_picks": True,
+        "clarify_question": "¿Plazo?",
+        "clarify_options": ["1 sem", "1 mes"],
+    }
+    fake_claude.turns = [([text("Aquí van tus ideas.")], "end_turn")]
+    evs = chat(client, friend, "dame una acción que suba 10% en dos semanas")
+    route = next(e for e in evs if e["type"] == "route")
+    assert route["route"] == "analysis"
+    assert not any(e["type"] == "clarify" for e in evs)
+    notes = [c for c in fake_claude.calls if c["kind"] == "chat"][0]["messages"][-1]["content"]
+    assert "concrete recommendations" in notes and "trade_plan" in notes
+
+
+def test_rounds_are_separated_and_plans_become_cards(client, friend, fake_claude, monkeypatch):
+    from cecil import ideas
+    from cecil.tools import odds
+
+    monkeypatch.setattr(ideas, "_last_close", lambda t: 100.0)
+    monkeypatch.setattr(
+        odds, "trade_odds", lambda *a, **k: {"odds_last_2y": {"target_before_stop_pct": 41.0}}
+    )
+    plan = {
+        "ticker": "MU",
+        "action": "buy",
+        "entry": 100,
+        "target": 110,
+        "stop": 95,
+        "horizon_days": 10,
+        "conviction": "high",
+        "thesis": "Rebote en chips.",
+    }
+    fake_claude.turns = [
+        ([text("Voy a revisar MU."), tool("trade_plan", plan)], "tool_use"),
+        ([text("# Plan\nCompra MU.")], "end_turn"),
+    ]
+    evs = chat(client, friend, "dame un plan para MU")
+    answer = "".join(e["delta"] for e in evs if e["type"] == "text")
+    assert "MU.\n\n# Plan" in answer  # new round starts a new paragraph
+    cards = [e["plan"] for e in evs if e["type"] == "plan"]
+    assert cards and cards[0]["ticker"] == "MU" and cards[0]["win_pct"] == 41.0
+    rec = db.query_one("SELECT * FROM ideas WHERE kind = 'rec'")
+    assert rec["conversation_id"] == evs[-1]["conversation_id"]
+    shown = client.get(f"/api/conversations/{evs[-1]['conversation_id']}", headers=friend).json()
+    assert shown["messages"][-1]["plans"][0]["id"] == rec["id"]
+
+
+def test_invalid_plan_is_rejected_to_the_model(client, friend, fake_claude):
+    bad = {
+        "ticker": "MU",
+        "action": "buy",
+        "entry": 100,
+        "target": 90,
+        "stop": 110,
+        "horizon_days": 10,
+        "conviction": "low",
+        "thesis": "x",
+    }
+    fake_claude.turns = [([tool("trade_plan", bad)], "tool_use"), ([text("Corrijo.")], "end_turn")]
+    evs = chat(client, friend, "plan")
+    assert not any(e["type"] == "plan" for e in evs)
+    second = [c for c in fake_claude.calls if c["kind"] == "chat"][1]["messages"]
+    result = second[-1]["content"][0]
+    assert result["type"] == "tool_result" and result.get("is_error")
+
+
+def test_crash_closes_turn_and_keeps_history_valid(client, friend, fake_claude):
+    fake_claude.turns = []  # the fake raises IndexError on the first model call
+    evs = chat(client, friend, "hola")
+    assert any(e["type"] == "error" for e in evs) and evs[-1]["type"] == "done"
+    turn = db.query_one("SELECT status FROM turns ORDER BY id DESC LIMIT 1")
+    assert turn["status"] == "error"
+    roles = [m["role"] for m in load_api_history(evs[-1]["conversation_id"])]
+    assert roles[-1] == "assistant"
+
+
+def test_friend_budget_blocks_before_calling_the_model(client, friend, fake_claude):
+    uid = db.query_one("SELECT id FROM users WHERE email = 'friend@test.io'")["id"]
+    db.execute("INSERT INTO usage (user_id, purpose, model, cost_usd) VALUES (?, 'chat', 'x', 99)", (uid,))
+    evs = chat(client, friend, "hola")
+    assert any(e["type"] == "notice" for e in evs)
+    assert not [c for c in fake_claude.calls if c["kind"] == "chat"]
+    assert db.query_one("SELECT status FROM turns")["status"] == "budget"
+
+
+def test_deep_dive_is_owner_only(client, friend, fake_claude):
+    fake_claude.turns = [([text("ok")], "end_turn")]
+    evs = chat(client, friend, "analiza a fondo", deep_dive=True)
+    assert next(e for e in evs if e["type"] == "route")["route"] == "analysis"
+    assert any(e["type"] == "notice" for e in evs)

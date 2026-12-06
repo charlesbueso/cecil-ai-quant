@@ -150,7 +150,8 @@ def run(path: Path) -> dict[str, int]:
         with db.transaction():
             cid = db.execute(
                 "INSERT INTO conversations (user_id, title, lang, system_prompt, created_at, "
-                "updated_at) VALUES (?,?,?,?,COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')),COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))",
+                "updated_at) VALUES (?,?,?,?,COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')),"
+                "COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))",
                 (uid, (c.get("title") or rows[0].get("content") or "Cecil v1")[:80], lang,
                  SYSTEM_PROMPT, created, updated),
             )

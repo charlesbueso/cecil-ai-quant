@@ -217,7 +217,8 @@ async def _run_turn(*, turn: turnlog.Turn, user: dict[str, Any], conversation_id
         db.execute("UPDATE conversations SET title = ? WHERE id = ?",
                    (decision.title[:80] or text[:60], conversation_id))
         turn.update(conversation_id=conversation_id)
-    assert conversation_id is not None
+    if conversation_id is None:
+        raise RuntimeError("conversation was not created")
 
     # User message (stored with image placeholders, replayed as base64)
     user_content: list[dict[str, Any]] = [
@@ -424,7 +425,7 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
             return
 
         # Run client tools in parallel; one user message carries all results.
-        async def run_one(tu):
+        async def run_one(tu, stop=stop):
             sid = f"tool-{tu.id}"
             label = step_label(tu.name, tu.input if isinstance(tu.input, dict) else {}, lang)
             t0 = time.monotonic()

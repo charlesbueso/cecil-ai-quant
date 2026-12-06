@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
 _lock = threading.Lock()
+RATE_LIMIT_MSG = "Too many requests. Please slow down."
 
 
 class RateLimited(Exception):
@@ -37,7 +38,7 @@ def hit(key: str, limit: int, window_s: int) -> None:
         while q and now - q[0] > window_s:
             q.popleft()
         if len(q) >= limit:
-            raise RateLimited(int(window_s - (now - q[0])) + 1, "Too many requests. Please slow down.")
+            raise RateLimited(int(window_s - (now - q[0])) + 1, RATE_LIMIT_MSG)
         q.append(now)
 
 
@@ -106,7 +107,7 @@ def reject_early(method: str, path: str, content_length: str | None, ip: str) ->
         try:
             check_auth_ip(ip or "?")
         except RateLimited as exc:
-            return JSONResponse({"detail": str(exc)}, status_code=429,
+            return JSONResponse({"detail": RATE_LIMIT_MSG}, status_code=429,
                                 headers={"Retry-After": str(exc.retry_after)})
     return None
 

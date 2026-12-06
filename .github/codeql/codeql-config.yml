@@ -1,0 +1,9 @@
+# Scan Cecil 2.0 only. The v1 code (api/, src/, frontend/, root scripts/ and supabase/) is
+# archived and not deployed; it stays in the repo for reference and the v1 data import.
+paths-ignore:
+  - api
+  - src
+  - frontend
+  - scripts
+  - supabase
+  - "**/node_modules"

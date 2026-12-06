@@ -79,7 +79,7 @@ async def security_middleware(request: Request, call_next):
 
 @app.exception_handler(security.RateLimited)
 async def rate_limited(request: Request, exc: security.RateLimited) -> JSONResponse:
-    return JSONResponse({"detail": str(exc)}, status_code=429,
+    return JSONResponse({"detail": security.RATE_LIMIT_MSG}, status_code=429,
                         headers={"Retry-After": str(exc.retry_after)})
 
 

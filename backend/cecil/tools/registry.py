@@ -129,6 +129,34 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
             "title": {"type": "string"},
         }, ["ticker", "period", "compare_with", "levels", "title"]),
     },
+    {
+        "name": "create_alert",
+        "description": "Create an alert the user receives in their inbox and as a phone "
+                       "notification. kind 'above': when the price rises to `price`; 'below': when "
+                       "it falls to `price`; 'news': when there are new headlines about the "
+                       "company (batched, at most every 2 hours). The level is in the ticker's own quote "
+                       "currency: USD for US listings, MXN for .MX tickers; use 0 for news. "
+                       "Lasts 90 days. Use it whenever the user asks to be told/notified/alerted "
+                       "('avísame cuando...'). The user sees a card they can cancel.",
+        "input_schema": _obj({
+            "ticker": _TICKER,
+            "kind": {"type": "string", "enum": ["above", "below", "news"]},
+            "price": {"type": "number", "description": "Level for above/below in the ticker's quote "
+                                                       "currency (MXN for .MX); 0 for news."},
+            "note": {"type": "string", "description": "The user's reason in a few words, e.g. "
+                                                      "'comprar barato'. Empty if none."},
+        }, ["ticker", "kind", "price", "note"]),
+    },
+    {
+        "name": "cancel_alert",
+        "description": "Cancel the user's active alerts on a ticker. kind 'any' cancels all of "
+                       "them; otherwise only that kind. The user's active alerts are listed in the "
+                       "turn notes.",
+        "input_schema": _obj({
+            "ticker": _TICKER,
+            "kind": {"type": "string", "enum": ["any", "above", "below", "news"]},
+        }, ["ticker", "kind"]),
+    },
 ]
 
 for _t in CLIENT_TOOLS:
@@ -160,6 +188,8 @@ def step_label(name: str, args: dict[str, Any], lang: str) -> str:
         else "Screening ~100 stocks for the best setups",
         "trade_odds": f"Calculando las probabilidades de {t}" if es else f"Calculating the odds for {t}",
         "trade_plan": f"Armando el plan de {t}" if es else f"Writing the plan for {t}",
+        "create_alert": f"Creando tu alerta de {t}" if es else f"Setting up your {t} alert",
+        "cancel_alert": f"Cancelando tu alerta de {t}" if es else f"Cancelling your {t} alert",
         "web_search": "Buscando en la web" if es else "Searching the web",
     }
     return labels.get(name, name)
@@ -242,6 +272,38 @@ def _trade_plan(a: dict[str, Any]) -> dict[str, Any]:
         horizon_days=horizon, conviction=a.get("conviction"), thesis=a.get("thesis"), win_pct=win)
 
 
+def alerts_money(v: float, ccy: str) -> str:
+    from cecil import alerts
+
+    return alerts.money(v, ccy)
+
+
+def _turn_owner() -> tuple[int, int | None]:
+    from cecil import turnlog
+    from cecil.db import query_one
+
+    tid = turnlog.current()
+    turn = query_one("SELECT user_id, conversation_id FROM turns WHERE id = ?", (tid,)) if tid else None
+    if not turn:
+        raise market.DataError("Alerts can only be created inside a conversation.")
+    return turn["user_id"], turn["conversation_id"]
+
+
+def _create_alert(a: dict[str, Any]) -> dict[str, Any]:
+    from cecil import alerts
+
+    uid, cid = _turn_owner()
+    return alerts.create(uid, ticker=a["ticker"], kind=a["kind"], price=float(a["price"] or 0),
+                         note=a.get("note") or None, source="chat", conversation_id=cid)
+
+
+def _cancel_alert(a: dict[str, Any]) -> list[dict[str, Any]]:
+    from cecil import alerts
+
+    uid, _ = _turn_owner()
+    return alerts.cancel_matching(uid, a["ticker"], None if a["kind"] == "any" else a["kind"])
+
+
 def _case_insensitive_name(name: str) -> str:
     for known in _SCHEMAS:
         if known.lower() == name.lower():
@@ -264,6 +326,25 @@ async def run_tool(name: str, args: Any) -> ToolOutcome:
                 f"Plan registered as idea #{plan['id']} (shown to the user as a followable card).",
                 ui_events=[{"type": "plan", "plan": plan}],
             )
+        if name == "create_alert":
+            alert = await asyncio.to_thread(_create_alert, args)
+            ccy = alert["currency"]
+            lvl = alerts_money(alert["price"], ccy) if alert["price"] else ""
+            what = {"above": f"rises to {lvl}", "below": f"falls to {lvl}",
+                    "news": "has new headlines"}[alert["kind"]]
+            return ToolOutcome(
+                f"Alert #{alert['id']} is active: the user will be notified when {alert['ticker']} "
+                f"{what} (now {alerts_money(alert['ref_price'], ccy)}). Expires {alert['expires_at'][:10]}. "
+                "Shown to the user as a card they can cancel.",
+                ui_events=[{"type": "alert", "alert": alert}],
+            )
+        if name == "cancel_alert":
+            gone = await asyncio.to_thread(_cancel_alert, args)
+            if not gone:
+                return ToolOutcome("No active alert matched; nothing was cancelled.")
+            return ToolOutcome(f"Cancelled {len(gone)} alert(s): "
+                               + ", ".join(f"#{g['id']} {g['ticker']} {g['kind']}" for g in gone) + ".",
+                               ui_events=[{"type": "alert", "alert": g} for g in gone])
         if name == "show_chart":
             spec = await asyncio.to_thread(
                 market.chart_spec, args["ticker"], args["period"], args.get("compare_with"),

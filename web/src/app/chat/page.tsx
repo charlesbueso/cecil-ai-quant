@@ -64,6 +64,8 @@ function reduce(live: LiveTurn, ev: TurnEvent): LiveTurn {
       return { ...live, charts: [...live.charts, ev.chart] };
     case "plan":
       return { ...live, plans: [...live.plans, ev.plan] };
+    case "alert":
+      return { ...live, alerts: [...live.alerts.filter((a) => a.id !== ev.alert.id), ev.alert] };
     case "clarify":
       return { ...live, clarify: { question: ev.question, options: ev.options } };
     case "notice":
@@ -166,6 +168,7 @@ function Chat({ convId }: { convId: number | null }) {
               text: l.text,
               charts: l.charts,
               plans: l.plans,
+              alerts: l.alerts,
               steps: l.steps,
               route: l.route?.route,
               model: l.route?.model,

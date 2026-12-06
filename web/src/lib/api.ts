@@ -142,6 +142,24 @@ export interface IdeaStats {
   avg_vs_spy_pct: number | null;
 }
 
+export interface Alert {
+  id: number;
+  kind: "above" | "below" | "news";
+  ticker: string;
+  price: number | null;
+  ref_price: number | null;
+  note: string | null;
+  status: "active" | "triggered" | "cancelled" | "expired";
+  created_at: string;
+  expires_at: string;
+  triggered_at: string | null;
+  trigger_price: number | null;
+  last_price: number | null;
+  news_count: number;
+  /** Levels are in the ticker's own currency: MXN for .MX tickers, USD otherwise. */
+  currency: "USD" | "MXN";
+}
+
 export interface Clarify {
   question: string;
   options: string[];
@@ -155,6 +173,7 @@ export interface Message {
   attachments?: string[];
   charts?: ChartSpec[];
   plans?: Idea[];
+  alerts?: Alert[];
   steps?: Step[];
   route?: string;
   model?: string | null;
@@ -190,6 +209,7 @@ export type TurnEvent =
   | { type: "text"; delta: string }
   | { type: "chart"; chart: ChartSpec }
   | { type: "plan"; plan: Idea }
+  | { type: "alert"; alert: Alert }
   | { type: "clarify"; question: string; options: string[] }
   | { type: "notice"; message: string }
   | { type: "error"; message: string }
@@ -554,6 +574,11 @@ export const api = {
       stats: IdeaStats;
       recent: { ticker: string; status: string; return_pct: number | null; spy_return_pct: number | null; created_at: string; closed_at: string | null; win_pct: number | null; horizon_days: number }[];
     }>("/api/track-record"),
+
+  alerts: () => json<Alert[]>("/api/alerts"),
+  createAlert: (data: { ticker: string; kind: Alert["kind"]; price?: number | null; note?: string }) =>
+    json<Alert>("/api/alerts", { method: "POST", body: body(data) }),
+  cancelAlert: (id: number) => json<Alert>(`/api/alerts/${id}`, { method: "DELETE" }),
 
   notifications: (before?: number) =>
     json<{ items: Notification[]; unread: number }>(

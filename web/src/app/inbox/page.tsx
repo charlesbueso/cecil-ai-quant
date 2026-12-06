@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CheckCheck, KeyRound, MessageSquareText, Sunrise, Target, TrendingUp } from "lucide-react";
+import { Bell, BellRing, CheckCheck, KeyRound, MessageSquareText, Newspaper, Sunrise, Target, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
@@ -19,10 +19,12 @@ export default function InboxPage() {
 function KindIcon({ kind }: { kind: string }) {
   const Icon =
     kind === "idea" ? Target : kind === "brief" ? Sunrise : kind === "access" ? KeyRound
-    : kind === "alert" ? TrendingUp : kind === "system" ? MessageSquareText : Bell;
+    : kind === "alert" ? TrendingUp : kind === "system" ? MessageSquareText
+    : kind === "price" ? BellRing : kind === "news" ? Newspaper : Bell;
   const bg =
     kind === "idea" ? "bg-[#9fd9b0]" : kind === "brief" ? "bg-yellow" : kind === "access" ? "bg-pink"
-    : kind === "alert" ? "bg-orange" : kind === "system" ? "bg-sky" : "bg-yellow";
+    : kind === "alert" ? "bg-orange" : kind === "system" ? "bg-sky"
+    : kind === "price" ? "bg-[#9fd9b0]" : kind === "news" ? "bg-sky" : "bg-yellow";
   return (
     <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-line text-[#1b1714] ${bg}`}>
       <Icon size={17} />

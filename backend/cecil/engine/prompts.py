@@ -110,9 +110,18 @@ def money_note(currency: str, fx: float | None) -> str:
             f"and position sizes in pesos.")
 
 
+ALERTS_NOTE = (
+    "Alerts: when the user asks to be told/notified about a price level (up or down) or about "
+    "news on a company, call create_alert - and only say it's set after it succeeds. Never "
+    "promise to watch, remember or notify anything any other way. Alerts can only be a price "
+    "level (above/below) or new headlines; for anything else (volume, RSI, earnings date) say so "
+    "plainly and offer the closest alert. To stop one, call cancel_alert."
+)
+
+
 def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
                tz: str = "America/Mexico_City", wants_picks: bool = False,
-               currency: str = "MXN", fx: float | None = None) -> str:
+               currency: str = "MXN", fx: float | None = None, alerts: str = "") -> str:
     now = datetime.now(ZoneInfo(tz))
     facts_text = "\n".join(f"- {f}" for f in facts) if facts else "- (none confirmed yet)"
     return (
@@ -124,6 +133,7 @@ def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
         + f"{money_note(currency, fx)}\n"
         f"User's name: {user_name}.\n"
         f"Confirmed facts about the user:\n{facts_text}\n"
+        f"{ALERTS_NOTE}\n{alerts or 'The user has no active alerts.'}\n"
         f"{ROUTE_GUIDANCE[route]}"
         + (f"\n{PICKS_NOTE}" if wants_picks else "")
     )

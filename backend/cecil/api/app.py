@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from cecil import (
     __version__,
+    alerts,
     analytics,
     auth,
     budget,
@@ -51,6 +52,7 @@ async def lifespan(app: FastAPI):
     security.install_error_alerts()
     if not os.environ.get("CECIL_NO_BACKGROUND"):
         today.start_background()
+        alerts.start_background()
     yield
     db.close()
 
@@ -488,6 +490,35 @@ def unfollow_idea(idea_id: int, user: dict = Depends(current_user)) -> dict[str,
     except Exception as exc:
         raise _bad(exc, 404) from exc
     return {"status": "ok"}
+
+
+class AlertBody(BaseModel):
+    ticker: str = Field(min_length=1, max_length=15)
+    kind: Literal["above", "below", "news"]
+    price: float | None = Field(default=None, gt=0)
+    note: str = Field(default="", max_length=140)
+
+
+@app.get("/api/alerts")
+def list_alerts(user: dict = Depends(current_user)) -> list[dict[str, Any]]:
+    return alerts.for_user(user["id"])
+
+
+@app.post("/api/alerts")
+def create_alert(body: AlertBody, user: dict = Depends(current_user)) -> dict[str, Any]:
+    try:
+        return alerts.create(user["id"], ticker=body.ticker, kind=body.kind, price=body.price,
+                             note=body.note or None, source="manual")
+    except Exception as exc:  # DataError / bad ticker
+        raise _bad(exc) from exc
+
+
+@app.delete("/api/alerts/{alert_id}")
+def cancel_alert(alert_id: int, user: dict = Depends(current_user)) -> dict[str, Any]:
+    try:
+        return alerts.cancel(user["id"], alert_id)
+    except Exception as exc:
+        raise _bad(exc, 404) from exc
 
 
 @app.get("/api/track-record")

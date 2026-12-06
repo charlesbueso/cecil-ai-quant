@@ -31,7 +31,7 @@ from typing import Any
 
 import anthropic
 
-from cecil import budget, db, today, turnlog
+from cecil import alerts, budget, db, today, turnlog
 from cecil.config import get_settings
 from cecil.engine import judge as judge_mod
 from cecil.engine.prompts import SYSTEM_PROMPT, turn_notes
@@ -87,6 +87,7 @@ class TurnState:
     steps: list[dict[str, Any]] = field(default_factory=list)
     charts: list[dict[str, Any]] = field(default_factory=list)
     plans: list[dict[str, Any]] = field(default_factory=list)
+    alerts: list[dict[str, Any]] = field(default_factory=list)
     text: list[str] = field(default_factory=list)
     cost: float = 0.0
     assistant_ids: list[int] = field(default_factory=list)  # messages saved during this turn
@@ -264,7 +265,8 @@ async def _run_turn(*, turn: turnlog.Turn, user: dict[str, Any], conversation_id
     notes = turn_notes(route=route, lang=lang, user_name=user["display_name"],
                        facts=_confirmed_facts(user["id"]), tz=s.timezone,
                        wants_picks=decision.wants_picks,
-                       currency=user.get("currency") or "MXN", fx=today.usd_mxn())
+                       currency=user.get("currency") or "MXN", fx=today.usd_mxn(),
+                       alerts=alerts.turn_note(user["id"]))
     history = load_api_history(conversation_id)
     _save(conversation_id, "user", user_content,
           {"text": text, "attachments": [a.upload_id for a in attachments]})
@@ -322,7 +324,8 @@ def _finalize_display(message_id: int, final_text: str, state: TurnState, route:
     Only the display column changes; api_content (what is replayed) is never edited.
     """
     db.execute("UPDATE messages SET display = ? WHERE id = ?", (db.dumps({
-        "text": final_text, "charts": state.charts, "plans": state.plans, "steps": state.steps,
+        "text": final_text, "charts": state.charts, "plans": state.plans, "alerts": state.alerts,
+        "steps": state.steps,
         "route": route,
         "model": model, "cost_usd": round(state.cost, 5)}), message_id))
     return message_id
@@ -452,6 +455,8 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
                     state.charts.append(ui["chart"])
                 elif ui["type"] == "plan":
                     state.plans.append(ui["plan"])
+                elif ui["type"] == "alert":
+                    state.alerts.append(ui["alert"])
                 yield ui
             block: dict[str, Any] = {"type": "tool_result", "tool_use_id": tu.id,
                                      "content": outcome.content}

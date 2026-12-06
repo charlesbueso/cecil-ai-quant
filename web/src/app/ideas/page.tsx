@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PushPrompt } from "@/components/account/AppAndNotifications";
+import { AlertsSection } from "@/components/alerts/AlertsSection";
+import { useAlerts } from "@/components/alerts/useAlerts";
 import { useApp } from "@/components/AppProvider";
 import { IDEAS } from "@/components/ideas/copy";
 import { IdeaProgress } from "@/components/ideas/IdeaProgress";
@@ -29,7 +31,10 @@ function IdeasView() {
   const { lang, handleError } = useApp();
   const c = IDEAS[lang];
   const { ideas, stats, loaded } = useIdeas();
-  const focus = Number(useSearchParams().get("id")) || null;
+  const params = useSearchParams();
+  const focus = Number(params.get("id")) || null;
+  const alertFocus = Number(params.get("alert")) || null;
+  const { alerts } = useAlerts();
   const [record, setRecord] = useState<Awaited<ReturnType<typeof api.trackRecord>> | null>(null);
 
   useEffect(() => {
@@ -52,7 +57,7 @@ function IdeasView() {
           <p className="mt-1 text-muted">{c.sub}</p>
         </header>
 
-        {stats?.open ? <PushPrompt /> : null}
+        {stats?.open || alerts.some((a) => a.status === "active") ? <PushPrompt /> : null}
 
         {stats && (stats.open || stats.closed) ? <StatTiles stats={stats} label={c.yourRecord} /> : null}
 
@@ -95,6 +100,8 @@ function IdeasView() {
             ) : null}
           </>
         )}
+
+        <AlertsSection focus={alertFocus} />
 
         <section className="card space-y-4 p-5 sm:p-6">
           <div>

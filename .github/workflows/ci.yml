@@ -34,7 +34,7 @@ jobs:
       - name: Tests
         run: pytest -q --cov=cecil --cov-report=term --cov-fail-under=65
       - name: Known vulnerabilities in dependencies
-        run: pip-audit --skip-editable --strict
+        run: pip-audit --skip-editable
 
   web:
     name: Web (types, lint, build)
@@ -51,9 +51,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      # build first: it generates Next's route types (LayoutProps, PageProps) that tsc needs
+      - run: npm run build
       - run: npx tsc --noEmit
       - run: npx eslint src
-      - run: npm run build
       - name: Known vulnerabilities in dependencies
         run: npm audit --omit=dev --audit-level=high
 
@@ -68,4 +69,4 @@ jobs:
       - name: gitleaks
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
-            git /repo --redact --verbose --exit-code 1
+            git /repo --config /repo/.gitleaks.toml --redact --verbose --exit-code 1

@@ -1,0 +1,8 @@
+# Secret scan config (CI). Defaults plus one exception: the test suite uses fake
+# passwords like "wrong-pass-123" on purpose. Real secrets never live in the repo.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials in backend tests"
+paths = ['''^backend/tests/''']

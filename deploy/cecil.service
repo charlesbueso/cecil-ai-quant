@@ -15,6 +15,8 @@ Environment=WEB_DIR=/home/charles/cecil/web/out
 ExecStart=/home/charles/cecil/.venv/bin/cecil serve --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=5
+# Backstop if a shutdown ever hangs (uvicorn itself gives open streams 8 s).
+TimeoutStopSec=20
 # The Zero 2W has 512 MB of RAM - keep Cecil from starving the system.
 MemoryHigh=260M
 MemoryMax=320M

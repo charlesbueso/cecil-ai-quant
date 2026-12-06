@@ -60,7 +60,10 @@ def main(argv: list[str] | None = None) -> int:
         import uvicorn
 
         uvicorn.run("cecil.api.app:app", host=args.host, port=args.port, workers=1,
-                    proxy_headers=True, forwarded_allow_ips="127.0.0.1", log_level="info")
+                    proxy_headers=True, forwarded_allow_ips="127.0.0.1", log_level="info",
+                    # Open SSE streams (every tab with Cecil open) would otherwise hold a
+                    # graceful shutdown until systemd kills it 90 s later, on every deploy.
+                    timeout_graceful_shutdown=8)
         return 0
 
     db.connect(s.db_path)

@@ -51,11 +51,19 @@ print(c.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0])
 PY
 }
 
+restarts() { systemctl show -p NRestarts --value cecil 2>/dev/null || echo 0; }
+
 healthy() {
+  # Up to 90 s for a slow start, but a crash loop (3 restarts) fails fast to cut downtime.
+  local r0; r0="$(restarts)"
   for _ in $(seq 1 45); do
     if curl -fsS -m 3 http://127.0.0.1:8000/api/health >/dev/null 2>&1 \
        && curl -fsS -m 3 -o /dev/null http://127.0.0.1:8000/ 2>/dev/null; then
       return 0
+    fi
+    if (( $(restarts) - r0 >= 3 )); then
+      echo "  crash loop detected"
+      return 1
     fi
     sleep 2
   done
@@ -66,6 +74,7 @@ echo "  snapshot → $SNAP"
 "$PY" -c "import sys; from pathlib import Path; from cecil import db; db.backup_to(Path(sys.argv[1]))" \
   "$SNAP/cecil.sqlite3"
 tar -czf "$SNAP/code.tgz" -C "$APP" backend web/out
+cp "$APP/backend/pyproject.toml" "$SNAP/pyproject.toml"
 cp /etc/systemd/system/cecil.service "$SNAP/cecil.service"
 cat "$APP/RELEASE" > "$SNAP/RELEASE" 2>/dev/null || echo unknown > "$SNAP/RELEASE"
 BEFORE="$(migrations)"
@@ -73,7 +82,14 @@ BEFORE="$(migrations)"
 echo "  unpack + install"
 rm -rf "$APP/backend" "$APP/web/out"
 tar -xzf "$REL/incoming.tgz" -C "$APP"
-"$APP/.venv/bin/pip" install -q --prefer-binary -e "$APP/backend"
+# Editable install: code changes need no pip, only dependency changes do (pip is slow on the Zero).
+DEPS_CHANGED=0
+if cmp -s "$APP/backend/pyproject.toml" "$SNAP/pyproject.toml"; then
+  echo "  dependencies unchanged — skipping pip"
+else
+  DEPS_CHANGED=1
+  "$APP/.venv/bin/pip" install -q --prefer-binary -e "$APP/backend"
+fi
 echo "$SHA $(date -Is)" > "$APP/RELEASE"
 if ! cmp -s "$APP/deploy/cecil.service" /etc/systemd/system/cecil.service; then
   echo "  service unit changed — installing"
@@ -94,8 +110,11 @@ sudo -n journalctl -u cecil -n 30 --no-pager || true
 sudo -n systemctl stop cecil
 rm -rf "$APP/backend" "$APP/web/out"
 tar -xzf "$SNAP/code.tgz" -C "$APP"
-"$APP/.venv/bin/pip" install -q --prefer-binary -e "$APP/backend"
+if [[ $DEPS_CHANGED == 1 ]]; then
+  "$APP/.venv/bin/pip" install -q --prefer-binary -e "$APP/backend"
+fi
 cp "$SNAP/RELEASE" "$APP/RELEASE"
+rm -f "$REL/incoming.tgz"
 if ! cmp -s "$SNAP/cecil.service" /etc/systemd/system/cecil.service; then
   sudo -n cp "$SNAP/cecil.service" /etc/systemd/system/cecil.service
   sudo -n systemctl daemon-reload

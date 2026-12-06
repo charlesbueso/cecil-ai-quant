@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -15,7 +16,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from cecil import __version__, auth, budget, db, notifications
+from cecil import __version__, analytics, auth, budget, db, notifications, profile, today
 from cecil.api import media
 from cecil.api.deps import bearer_token, client_key, current_user, owner_user
 from cecil.config import get_settings, web_link
@@ -27,7 +28,15 @@ log = logging.getLogger("cecil.api")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.connect(get_settings().db_path)
+    try:
+        n = analytics.backfill_turns()  # attach pre-analytics usage to turns (idempotent)
+        if n:
+            log.info("analytics: backfilled %d turns", n)
+    except Exception:
+        log.exception("analytics backfill failed")
     notifications.bind_loop(asyncio.get_running_loop())
+    if not os.environ.get("CECIL_NO_BACKGROUND"):
+        today.start_background()
     yield
     db.close()
 
@@ -77,8 +86,11 @@ class ResetBody(BaseModel):
 
 
 def _me(user: dict[str, Any]) -> dict[str, Any]:
+    from_v1 = db.query_one("SELECT 1 FROM v1_imports WHERE kind = 'user' AND v2_id = ?",
+                           (user["id"],)) is not None
     return {**auth.public_user(user), "budget": budget.summary(user),
-            "unread": notifications.unread_count(user["id"])}
+            "unread": notifications.unread_count(user["id"]), "from_v1": from_v1,
+            "fx_usdmxn": today.usd_mxn()}
 
 
 @app.post("/api/auth/login")
@@ -135,6 +147,12 @@ def reset(body: ResetBody) -> dict[str, str]:
 class MePatch(BaseModel):
     lang: Literal["en", "es"] | None = None
     display_name: str | None = Field(default=None, max_length=80)
+    currency: Literal["MXN", "USD"] | None = None
+    onboarded: bool | None = None
+
+
+class ProfileBody(BaseModel):
+    answers: dict[str, list[str] | str] = Field(default_factory=dict)
 
 
 @app.get("/api/me")
@@ -146,11 +164,27 @@ def me(user: dict = Depends(current_user)) -> dict[str, Any]:
 def patch_me(body: MePatch, user: dict = Depends(current_user)) -> dict[str, Any]:
     if body.lang:
         db.execute("UPDATE users SET lang = ? WHERE id = ?", (body.lang, user["id"]))
+    if body.currency:
+        db.execute("UPDATE users SET currency = ? WHERE id = ?", (body.currency, user["id"]))
+    if body.onboarded is not None:
+        db.execute("UPDATE users SET onboarded_at = CASE WHEN ? THEN "
+                   "strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END WHERE id = ?",
+                   (int(body.onboarded), user["id"]))
     if body.display_name and body.display_name.strip():
         db.execute("UPDATE users SET display_name = ? WHERE id = ?",
                    (body.display_name.strip(), user["id"]))
     fresh = db.query_one("SELECT * FROM users WHERE id = ?", (user["id"],))
     return _me(fresh)  # type: ignore[arg-type]
+
+
+@app.get("/api/me/profile")
+def get_profile(user: dict = Depends(current_user)) -> dict[str, Any]:
+    return {"answers": profile.get(user["id"])}
+
+
+@app.put("/api/me/profile")
+def put_profile(body: ProfileBody, user: dict = Depends(current_user)) -> dict[str, Any]:
+    return {"answers": profile.save(user["id"], body.answers)}
 
 
 # ── Conversations ────────────────────────────────────────────────────
@@ -305,6 +339,14 @@ async def transcribe(file: UploadFile = File(...), lang: str | None = Form(None)
     return {"text": text}
 
 
+# ── Today ────────────────────────────────────────────────────────────
+
+
+@app.get("/api/today")
+def get_today(user: dict = Depends(current_user)) -> dict[str, Any]:
+    return today.snapshot(user.get("lang") or "en")
+
+
 # ── Notifications ────────────────────────────────────────────────────
 
 
@@ -400,6 +442,23 @@ def admin_reset_link(user_id: int, owner: dict = Depends(owner_user)) -> dict[st
         raise HTTPException(status_code=404, detail="User not found.")
     token = auth.create_reset(user_id, owner["id"])
     return {"url": web_link("reset", token)}
+
+
+@app.get("/api/admin/analytics")
+def admin_analytics(days: int = 30, owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return analytics.dashboard(days, owner.get("lang") or "en")
+
+
+@app.get("/api/admin/analytics/users/{user_id}")
+def admin_analytics_user(user_id: int, days: int = 30,
+                         owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return analytics.user_detail(user_id, days)
+
+
+@app.get("/api/admin/analytics/conversations/{conversation_id}")
+def admin_analytics_conversation(conversation_id: int,
+                                 owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return analytics.conversation_detail(conversation_id)
 
 
 @app.get("/api/admin/usage")

@@ -1,0 +1,204 @@
+"""The "Today" screen: market pulse, movers, today's best setups, headlines and a tip.
+
+Everything is refreshed in a background thread (fast data every 10 minutes, the
+setup screen every 6 hours - it takes ~35 s on the Pi Zero), so the endpoint answers
+instantly from memory and nobody waits on yfinance.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+import pandas as pd
+
+from cecil.tools import market, odds
+
+log = logging.getLogger(__name__)
+
+PULSE: list[tuple[str, str, str]] = [
+    ("^GSPC", "S&P 500", "S&P 500"),
+    ("^IXIC", "Nasdaq", "Nasdaq"),
+    ("^DJI", "Dow Jones", "Dow Jones"),
+    ("^VIX", "Fear index (VIX)", "Índice del miedo (VIX)"),
+    ("MXN=X", "Dollar / peso", "Dólar / peso"),
+    ("BTC-USD", "Bitcoin", "Bitcoin"),
+    ("GC=F", "Gold", "Oro"),
+    ("^TNX", "10-yr Treasury yield", "Bono EE.UU. 10 años"),
+]
+_ETFS = {"SPY", "QQQ", "IWM", "DIA", "ARKK", "SMH", "SOXX", "XLE", "XLF", "XLK", "TLT", "GLD",
+         "SLV"}
+
+TIPS = {
+    "en": [
+        "The stock market moves money from the impatient to the patient.",
+        "Know what you own, and know why you own it.",
+        "A great business at a fair price beats a fair business at a great price.",
+        "Decide your stop before you buy. It's much harder after.",
+        "Diversification is the only free lunch in investing.",
+        "Fees compound too - against you.",
+        "If you wouldn't hold it for ten years, think twice about ten minutes.",
+        "Big drops feel permanent. Historically, the broad market has always recovered.",
+        "Never invest money you'll need in the next year or two.",
+        "Size small when the odds are thin. Size is how you survive being wrong.",
+        "The news explains yesterday's move. It rarely predicts tomorrow's.",
+        "Time in the market tends to beat timing the market.",
+        "When everyone is greedy, be careful. When everyone is scared, look closer.",
+        "A plan you can stick to beats a perfect plan you abandon.",
+    ],
+    "es": [
+        "La bolsa pasa el dinero de los impacientes a los pacientes.",
+        "Sabe qué tienes, y sabe por qué lo tienes.",
+        "Un gran negocio a buen precio le gana a un buen negocio a gran precio.",
+        "Decide tu stop antes de comprar. Después cuesta mucho más.",
+        "Diversificar es lo único gratis en las inversiones.",
+        "Las comisiones también se componen, pero en tu contra.",
+        "Si no lo tendrías diez años, piénsalo dos veces antes de tenerlo diez minutos.",
+        "Las caídas fuertes se sienten eternas. Históricamente, el mercado amplio siempre se ha "
+        "recuperado.",
+        "Nunca inviertas dinero que vas a necesitar en uno o dos años.",
+        "Si las probabilidades son flacas, que la posición sea chica. El tamaño es lo que te "
+        "salva cuando te equivocas.",
+        "Las noticias explican lo que pasó ayer. Casi nunca predicen lo de mañana.",
+        "Estar en el mercado suele ganarle a querer adivinarlo.",
+        "Cuando todos son codiciosos, cuidado. Cuando todos tienen miedo, mira de cerca.",
+        "Un plan que sí sigues le gana a un plan perfecto que abandonas.",
+    ],
+}
+
+_state: dict[str, Any] = {"pulse": [], "movers": {"up": [], "down": []}, "news": [],
+                          "setups": None, "updated_at": None, "setups_at": None}
+_lock = threading.Lock()
+_started = False
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _download(symbols: list[str]) -> pd.DataFrame:
+    import yfinance as yf
+
+    return yf.download(symbols, period="1mo", interval="1d", auto_adjust=True,
+                       group_by="ticker", threads=True, progress=False)
+
+
+def _series(raw: pd.DataFrame, sym: str) -> pd.Series | None:
+    try:
+        s = raw[sym]["Close"].dropna()
+    except KeyError:
+        return None
+    return s if len(s) >= 2 else None
+
+
+def _refresh_fast() -> None:
+    syms = [p[0] for p in PULSE] + [t for t in odds.UNIVERSE if t not in _ETFS]
+    raw = market._cached(("today", "1mo"), 540, lambda: _download(syms), timeout_s=120)
+
+    pulse = []
+    for sym, en, es in PULSE:
+        s = _series(raw, sym)
+        if s is None:
+            continue
+        last, prev = float(s.iloc[-1]), float(s.iloc[-2])
+        pulse.append({"symbol": sym, "label_en": en, "label_es": es, "last": round(last, 2),
+                      "change_pct": round((last / prev - 1) * 100, 2),
+                      "month_pct": round((last / float(s.iloc[0]) - 1) * 100, 2),
+                      "spark": [round(float(v), 2) for v in s.tail(22)]})
+
+    moves = []
+    for t in odds.UNIVERSE:
+        if t in _ETFS:
+            continue
+        s = _series(raw, t)
+        if s is None:
+            continue
+        moves.append({"ticker": t, "last": round(float(s.iloc[-1]), 2),
+                      "change_pct": round((float(s.iloc[-1]) / float(s.iloc[-2]) - 1) * 100, 2)})
+    moves.sort(key=lambda m: m["change_pct"])
+    movers = {"up": list(reversed(moves[-5:])), "down": moves[:5]}
+
+    news, seen = [], set()
+    for t in ["SPY", "QQQ"] + [m["ticker"] for m in movers["up"][:2] + movers["down"][:2]]:
+        try:
+            for a in market.get_news(t, 6)["articles"]:
+                title = (a.get("title") or "").strip()
+                if title and title.lower() not in seen and a.get("url"):
+                    seen.add(title.lower())
+                    news.append({**a, "ticker": None if t in ("SPY", "QQQ") else t})
+        except Exception as exc:  # one bad feed shouldn't empty the screen
+            log.info("news for %s failed: %s", t, exc)
+    news.sort(key=lambda a: str(a.get("published") or ""), reverse=True)
+
+    with _lock:
+        _state.update(pulse=pulse, movers=movers, news=news[:8], updated_at=_now())
+
+
+def _refresh_setups() -> None:
+    r = odds.screen_trade_setups(10, 10, 5, 3)
+    setups = []
+    for row in r["top"]:
+        last = row["now"]["last_close"]
+        setups.append({
+            "ticker": row["ticker"],
+            "entry": last,
+            "target": round(last * 1.10, 2) if last else None,
+            "stop": round(last * 0.95, 2) if last else None,
+            "win_pct": row["last_2y"]["target_before_stop_pct"],
+            "stop_pct": row["last_2y"]["stop_first_pct"],
+            "recent_win_pct": row["last_6m"]["target_before_stop_pct"],
+            "ev_pct": row["last_2y"]["expected_value_per_trade_pct"],
+            "trend_20d_pct": row["now"]["return_20d_pct"],
+        })
+    with _lock:
+        _state.update(setups={"horizon_days": 10, "target_pct": 10, "stop_pct": 5,
+                              "items": setups}, setups_at=_now())
+
+
+def _loop() -> None:
+    last_setups = 0.0
+    while True:
+        try:
+            _refresh_fast()
+        except Exception:
+            log.exception("today: fast refresh failed")
+        if time.monotonic() - last_setups > 6 * 3600 or _state["setups"] is None:
+            try:
+                _refresh_setups()
+                last_setups = time.monotonic()
+            except Exception:
+                log.exception("today: setups refresh failed")
+        time.sleep(600)
+
+
+def start_background() -> None:
+    global _started
+    if _started:
+        return
+    _started = True
+    threading.Thread(target=_loop, name="today-refresh", daemon=True).start()
+
+
+def snapshot(lang: str) -> dict[str, Any]:
+    with _lock:
+        data = {k: v for k, v in _state.items()}
+    tips = TIPS["es" if lang == "es" else "en"]
+    data["tip"] = tips[datetime.now(UTC).timetuple().tm_yday % len(tips)]
+    data["ready"] = data["updated_at"] is not None
+    data["fx_usdmxn"] = next((p["last"] for p in data["pulse"] if p["symbol"] == "MXN=X"), None)
+    return data
+
+
+def usd_mxn() -> float | None:
+    """Latest USD/MXN rate (from the pulse refresh; fetched directly if not ready)."""
+    with _lock:
+        for p in _state["pulse"]:
+            if p["symbol"] == "MXN=X":
+                return float(p["last"])
+    try:
+        return round(float(market.history("MXN=X", "1mo")["Close"].iloc[-1]), 4)
+    except Exception:
+        return None

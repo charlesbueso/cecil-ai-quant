@@ -147,7 +147,7 @@ export function ChartView({ spec }: { spec: ChartSpec }) {
           </span>
         ) : null}
       </figcaption>
-      <div ref={ref} className="h-64 w-full sm:h-72" />
+      <div ref={ref} className="h-64 w-full sm:h-72 2xl:h-96" />
     </figure>
   );
 }

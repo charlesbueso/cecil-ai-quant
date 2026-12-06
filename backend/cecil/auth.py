@@ -46,9 +46,27 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(stored_hash: str, password: str) -> bool:
+    # Accounts imported from Cecil v1 (Supabase Auth) keep their bcrypt hash until the
+    # first successful login, which re-hashes with argon2.
+    if stored_hash.startswith(("$2a$", "$2b$", "$2y$")):
+        import bcrypt
+
+        try:
+            return bcrypt.checkpw(password.encode("utf-8"), stored_hash.encode("ascii"))
+        except ValueError:
+            return False
     try:
         return _ph.verify(stored_hash, password)
     except (VerificationError, InvalidHashError):
+        return False
+
+
+def _needs_rehash(stored_hash: str) -> bool:
+    if stored_hash.startswith("$2"):
+        return True
+    try:
+        return _ph.check_needs_rehash(stored_hash)
+    except InvalidHashError:
         return False
 
 
@@ -86,7 +104,10 @@ def create_user(email: str, password: str, display_name: str, role: str, lang: s
 
 
 def public_user(u: dict[str, Any]) -> dict[str, Any]:
-    return {k: u[k] for k in ("id", "email", "display_name", "role", "lang", "created_at")}
+    out = {k: u[k] for k in ("id", "email", "display_name", "role", "lang", "created_at")}
+    out["currency"] = u.get("currency") or "MXN"
+    out["onboarded"] = bool(u.get("onboarded_at"))
+    return out
 
 
 # ── Sessions ─────────────────────────────────────────────────────────
@@ -100,7 +121,7 @@ def login(email: str, password: str, client_key: str = "") -> tuple[str, dict[st
     if not user or not verify_password(user["password_hash"], password):
         _record_failure(key)
         raise AuthError("Email or password is incorrect.")
-    if _ph.check_needs_rehash(user["password_hash"]):
+    if _needs_rehash(user["password_hash"]):
         db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                    (_ph.hash(password), user["id"]))
     return new_session(user["id"]), user

@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertCircle, Check, ChevronDown, Info, LoaderCircle, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ChartSpec, Clarify, Lang, Message, Step } from "@/lib/api";
 import { useApp } from "../AppProvider";
@@ -82,11 +83,13 @@ export function AssistantMessage({
   live,
   canPick,
   onPick,
+  convId,
 }: {
   msg?: Message;
   live?: LiveTurn;
   canPick: boolean;
   onPick: (option: string) => void;
+  convId?: number | null;
 }) {
   const { t, lang, me } = useApp();
   const isLive = !!live;
@@ -145,7 +148,13 @@ export function AssistantMessage({
         ) : null}
 
         {!isLive && (steps.length > 0 || routeLabel) ? (
-          <WorkLog steps={steps} routeLabel={routeLabel} model={owner ? msg?.model : null} cost={owner ? msg?.cost_usd : undefined} />
+          <WorkLog
+            steps={steps}
+            routeLabel={routeLabel}
+            model={owner ? msg?.model : null}
+            cost={owner ? msg?.cost_usd : undefined}
+            analyticsHref={owner && convId ? `/analytics/?c=${convId}` : undefined}
+          />
         ) : null}
       </div>
     </div>
@@ -282,18 +291,32 @@ function WorkLog({
   routeLabel,
   model,
   cost,
+  analyticsHref,
 }: {
   steps: Step[];
   routeLabel?: string;
   model?: string | null;
   cost?: number;
+  analyticsHref?: string;
 }) {
   const { t } = useApp();
   const meta = [routeLabel, model, cost ? t.cost(cost) : null].filter(Boolean).join(" · ");
+  const link = analyticsHref ? (
+    <Link href={analyticsHref} className="hit-area text-xs font-bold text-accent hover:underline">
+      {t.analytics} →
+    </Link>
+  ) : null;
   if (!steps.length) {
-    return meta ? <p className="text-xs text-muted">{meta}</p> : null;
+    return meta || link ? (
+      <p className="flex flex-wrap items-center gap-3 text-xs text-muted">
+        {meta}
+        {link}
+      </p>
+    ) : null;
   }
   return (
+    <div className="flex flex-wrap items-start gap-x-3">
+    {link ? <div className="order-2 pt-0.5">{link}</div> : null}
     <details className="group text-sm">
       <summary className="touch-target flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink">
         <ChevronDown size={14} className="transition-transform group-open:rotate-180" />
@@ -303,5 +326,6 @@ function WorkLog({
         <StepList steps={steps} />
       </div>
     </details>
+    </div>
   );
 }

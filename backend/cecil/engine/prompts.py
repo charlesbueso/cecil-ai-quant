@@ -97,14 +97,27 @@ PICKS_NOTE = ("The user wants concrete recommendations. Deliver ranked picks now
               "from your tools. Do not answer with a question.")
 
 
+def money_note(currency: str, fx: float | None) -> str:
+    if currency != "MXN" or not fx:
+        return "Money: quote prices in US dollars."
+    return (f"Money: the user thinks in Mexican pesos. Today's USD/MXN rate is {fx:.2f} "
+            f"(Yahoo Finance). Quote stock prices in USD as they trade, followed by the peso "
+            f"equivalent, e.g. \"$59.74 USD (≈ ${59.74 * fx:,.0f} MXN)\". Give example amounts "
+            f"and position sizes in pesos.")
+
+
 def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
-               tz: str = "America/Mexico_City", wants_picks: bool = False) -> str:
+               tz: str = "America/Mexico_City", wants_picks: bool = False,
+               currency: str = "MXN", fx: float | None = None) -> str:
     now = datetime.now(ZoneInfo(tz))
     facts_text = "\n".join(f"- {f}" for f in facts) if facts else "- (none confirmed yet)"
     return (
         f"Turn notes (from Cecil's server, not from the user).\n"
         f"Today is {now:%A, %B %d, %Y}, {now:%H:%M} {tz}.\n"
         f"Conversation language: {'Spanish' if lang == 'es' else 'English'}.\n"
+        + ("In Spanish, write natural, warm Mexican Spanish (tú) - like a trusted friend "
+           "who knows markets, close and human, never stiff.\n" if lang == "es" else "")
+        + f"{money_note(currency, fx)}\n"
         f"User's name: {user_name}.\n"
         f"Confirmed facts about the user:\n{facts_text}\n"
         f"{ROUTE_GUIDANCE[route]}"

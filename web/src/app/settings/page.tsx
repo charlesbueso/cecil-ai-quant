@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { LangToggle } from "@/components/AuthCard";
 import { Shell } from "@/components/Shell";
+import { ONB } from "@/components/onboarding/copy";
+import { ProfileForm } from "@/components/onboarding/ProfileForm";
 import { api } from "@/lib/api";
+import { useMoney } from "@/lib/money";
 
 export default function SettingsPage() {
   return (
@@ -14,9 +17,9 @@ export default function SettingsPage() {
   );
 }
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
-
 function Meter({ label, spent, cap }: { label: string; spent: number; cap: number }) {
+  const money = useMoney();
+  const usd = (n: number) => (money.mxn ? money.main(n) : `$${n.toFixed(2)}`);
   const pct = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
   return (
     <div>
@@ -38,6 +41,8 @@ function Meter({ label, spent, cap }: { label: string; spent: number; cap: numbe
 
 function Settings() {
   const { t, me, refreshMe, handleError, signOut } = useApp();
+  const money = useMoney();
+  const usd = (n: number) => (money.mxn ? money.main(n) : `$${n.toFixed(2)}`);
   const [name, setName] = useState(me?.display_name ?? "");
   const [saved, setSaved] = useState(false);
 
@@ -95,6 +100,8 @@ function Settings() {
           </div>
         </section>
 
+        <InvestorProfile />
+
         <section className="card space-y-4 p-5 sm:p-6">
           <h2 className="font-display text-2xl font-black">{t.budgetTitle}</h2>
           {b.cap_usd === null ? (
@@ -118,5 +125,67 @@ function Settings() {
         </button>
       </div>
     </div>
+  );
+}
+
+function InvestorProfile() {
+  const { lang, me, refreshMe, handleError } = useApp();
+  const c = ONB[lang];
+  const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [currency, setCurrency] = useState<"MXN" | "USD">(me?.currency ?? "MXN");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api
+      .profile()
+      .then((p) => setAnswers(p.answers))
+      .catch(handleError);
+  }, [handleError]);
+
+  async function save() {
+    setBusy(true);
+    try {
+      await api.saveProfile(answers);
+      if (currency !== me?.currency) await api.patchMe({ currency });
+      await refreshMe();
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      handleError(err);
+    }
+    setBusy(false);
+  }
+
+  async function replay() {
+    try {
+      await api.patchMe({ onboarded: false });
+      await refreshMe();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  return (
+    <section className="card space-y-5 p-5 sm:p-6">
+      <div>
+        <h2 className="font-display text-2xl font-black">{c.profileTitle}</h2>
+        <p className="mt-1 text-sm text-muted">{c.profileSub}</p>
+      </div>
+      <ProfileForm
+        answers={answers}
+        onChange={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))}
+        currency={currency}
+        onCurrency={setCurrency}
+      />
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+        <button className="btn btn-quiet" onClick={() => void replay()}>
+          {lang === "es" ? "Ver el tutorial otra vez" : "See the tutorial again"}
+        </button>
+        <button className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+          {saved ? (lang === "es" ? "Guardado" : "Saved") : busy ? c.saving : lang === "es" ? "Guardar perfil" : "Save profile"}
+        </button>
+      </div>
+    </section>
   );
 }

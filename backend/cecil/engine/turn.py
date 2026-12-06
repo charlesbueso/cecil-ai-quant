@@ -31,7 +31,7 @@ from typing import Any
 
 import anthropic
 
-from cecil import budget, db
+from cecil import budget, db, today, turnlog
 from cecil.config import get_settings
 from cecil.engine import judge as judge_mod
 from cecil.engine.prompts import SYSTEM_PROMPT, turn_notes
@@ -90,6 +90,9 @@ class TurnState:
     cost: float = 0.0
     assistant_ids: list[int] = field(default_factory=list)  # messages saved during this turn
     problem: str = ""  # notice/error text shown if the turn produced no answer
+    status: str = ""  # set to "refusal" / "error" when the turn fails
+    rounds: int = 0
+    tools: list[str] = field(default_factory=list)
 
 
 # ── Conversation storage ─────────────────────────────────────────────
@@ -168,6 +171,19 @@ def _block_dump(block: Any) -> dict[str, Any]:
 async def run_turn(*, user: dict[str, Any], conversation_id: int | None, text: str,
                    attachments: list[Attachment], deep_dive: bool = False
                    ) -> AsyncIterator[dict[str, Any]]:
+    turn = turnlog.Turn(user["id"], conversation_id, len(text), len(attachments), deep_dive)
+    try:
+        async for ev in _run_turn(turn=turn, user=user, conversation_id=conversation_id,
+                                  text=text, attachments=attachments, deep_dive=deep_dive):
+            yield ev
+    finally:
+        if not turn.done:
+            turn.finish("error")
+
+
+async def _run_turn(*, turn: turnlog.Turn, user: dict[str, Any], conversation_id: int | None,
+                    text: str, attachments: list[Attachment], deep_dive: bool = False
+                    ) -> AsyncIterator[dict[str, Any]]:
     lang = user.get("lang") or "en"
     state = TurnState()
     yield {"type": "step", "id": "judge", "label": MSG[lang]["understanding"],
@@ -220,6 +236,8 @@ async def run_turn(*, user: dict[str, Any], conversation_id: int | None, text: s
                     {"text": q, "clarify": {"question": q, "options": decision.clarify_options},
                      "route": "clarify"})
         _touch(conversation_id)
+        turn.finish("clarify", conversation_id=conversation_id, message_id=mid, route="clarify",
+                    wants_picks=int(decision.wants_picks))
         yield {"type": "done", "message_id": mid, "conversation_id": conversation_id,
                "title": decision.title, "cost_usd": 0}
         return
@@ -227,6 +245,8 @@ async def run_turn(*, user: dict[str, Any], conversation_id: int | None, text: s
     # ── Budget gate ──
     check = budget.check(user, judge_mod.ESTIMATED_COST_USD[route])
     if not check.allowed:
+        turn.finish("budget", conversation_id=conversation_id, route=route,
+                    wants_picks=int(decision.wants_picks))
         yield {"type": "notice", "message": m[check.reason or "personal"]}
         yield {"type": "done", "message_id": None, "conversation_id": conversation_id,
                "title": decision.title, "cost_usd": 0}
@@ -240,7 +260,8 @@ async def run_turn(*, user: dict[str, Any], conversation_id: int | None, text: s
 
     notes = turn_notes(route=route, lang=lang, user_name=user["display_name"],
                        facts=_confirmed_facts(user["id"]), tz=s.timezone,
-                       wants_picks=decision.wants_picks)
+                       wants_picks=decision.wants_picks,
+                       currency=user.get("currency") or "MXN", fx=today.usd_mxn())
     history = load_api_history(conversation_id)
     _save(conversation_id, "user", user_content,
           {"text": text, "attachments": [a.upload_id for a in attachments]})
@@ -258,16 +279,19 @@ async def run_turn(*, user: dict[str, Any], conversation_id: int | None, text: s
     except anthropic.APIStatusError as exc:
         log.error("anthropic error %s: %s", exc.status_code, exc.message)
         state.problem = m["error"]
+        state.status = "error"
         yield {"type": "error", "message": m["error"]}
     except anthropic.APIConnectionError as exc:
         log.error("anthropic connection error: %s", exc)
         state.problem = m["error"]
+        state.status = "error"
         yield {"type": "error", "message": m["error"]}
     except Exception:
         # Anything else (missing API key, a bug in a tool...) must still close the turn
         # below, so the stored history stays valid for the next message.
         log.exception("turn failed")
         state.problem = m["error"]
+        state.status = "error"
         yield {"type": "error", "message": m["error"]}
 
     if not state.assistant_ids:
@@ -280,6 +304,10 @@ async def run_turn(*, user: dict[str, Any], conversation_id: int | None, text: s
     final_text = "".join(state.text).strip() or state.problem
     mid = _finalize_display(state.assistant_ids[-1], final_text, state, route, model)
     _touch(conversation_id)
+    answered = bool("".join(state.text).strip())
+    turn.finish(state.status or ("ok" if answered else "error"), conversation_id=conversation_id,
+                message_id=mid, route=route, model=model, wants_picks=int(decision.wants_picks),
+                rounds=state.rounds, tools=state.tools, answer_chars=len(final_text))
     yield {"type": "done", "message_id": mid, "conversation_id": conversation_id,
            "title": decision.title, "cost_usd": round(state.cost, 5)}
 
@@ -312,6 +340,8 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
 
     for _round in range(s.max_tool_rounds + 1):
         turn_usage: Usage | None = None
+        round_text = False  # first text of a new round starts a new paragraph
+        t_round = time.monotonic()
         async with client.beta.messages.stream(
             model=model,
             max_tokens=max_tokens,
@@ -343,14 +373,28 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
                     if d.type == "thinking_delta" and d.thinking:
                         yield {"type": "thinking", "delta": d.thinking}
                     elif d.type == "text_delta" and d.text:
-                        state.text.append(d.text)
-                        yield {"type": "text", "delta": d.text}
+                        delta = d.text
+                        if not round_text:
+                            round_text = True
+                            if state.text and not "".join(state.text).endswith("\n\n"):
+                                delta = "\n\n" + delta.lstrip("\n")
+                        state.text.append(delta)
+                        yield {"type": "text", "delta": delta}
             response = await stream.get_final_message()
 
         served_by = response.model or model
         turn_usage = usage_from_response(served_by, response.usage)
+        thinking_chars = sum(len(getattr(b, "thinking", "") or "") for b in response.content
+                             if b.type == "thinking")
+        text_chars = sum(len(getattr(b, "text", "") or "") for b in response.content
+                         if b.type == "text")
         state.cost += budget.record(user["id"], conversation_id,
-                                    "deep_dive" if route == "deep_dive" else "chat", turn_usage)
+                                    "deep_dive" if route == "deep_dive" else "chat", turn_usage,
+                                    ms=int((time.monotonic() - t_round) * 1000),
+                                    thinking_chars=thinking_chars, text_chars=text_chars)
+        state.rounds += 1
+        state.tools += [b.name for b in response.content
+                        if b.type in ("tool_use", "server_tool_use")]
 
         content = [_block_dump(b) for b in response.content]
         messages.append({"role": "assistant", "content": content})
@@ -362,6 +406,7 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
         stop = response.stop_reason
         if stop == "refusal":
             state.problem = m["refusal"]
+            state.status = "refusal"
             yield {"type": "notice", "message": m["refusal"]}
             return
         if stop == "pause_turn":

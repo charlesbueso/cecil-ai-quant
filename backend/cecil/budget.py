@@ -20,14 +20,21 @@ def month_start_iso(now: datetime | None = None) -> str:
     return now.strftime("%Y-%m-01T00:00:00.000000Z")
 
 
-def record(user_id: int | None, conversation_id: int | None, purpose: str, usage: Usage) -> float:
+def record(user_id: int | None, conversation_id: int | None, purpose: str, usage: Usage, *,
+           ms: int | None = None, thinking_chars: int | None = None,
+           text_chars: int | None = None) -> float:
+    """Store one model call. It's linked to the running chat turn (if any) for analytics."""
+    from cecil import turnlog
+
     cost = usage.cost_usd
     db.execute(
         """INSERT INTO usage (user_id, conversation_id, purpose, model, input_tokens,
-           output_tokens, cache_write_tokens, cache_read_tokens, web_searches, cost_usd)
-           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+           output_tokens, cache_write_tokens, cache_read_tokens, web_searches, cost_usd,
+           turn_id, ms, thinking_chars, text_chars)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (user_id, conversation_id, purpose, usage.model, usage.input_tokens, usage.output_tokens,
-         usage.cache_write_tokens, usage.cache_read_tokens, usage.web_searches, cost),
+         usage.cache_write_tokens, usage.cache_read_tokens, usage.web_searches, cost,
+         turnlog.current(), ms, thinking_chars, text_chars),
     )
     return cost
 

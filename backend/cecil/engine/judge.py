@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -48,6 +49,7 @@ async def decide(*, user_id: int, conversation_id: int | None, recent: list[tupl
                  fallback_lang: str = "en") -> JudgeDecision:
     s = get_settings()
     client = get_client()
+    t0 = time.monotonic()
     try:
         resp = await client.messages.parse(
             model=s.model_judge,
@@ -59,7 +61,8 @@ async def decide(*, user_id: int, conversation_id: int | None, recent: list[tupl
             output_format=JudgeDecision,
         )
         budget.record(user_id, conversation_id, "judge",
-                      usage_from_response(resp.model, resp.usage))
+                      usage_from_response(resp.model, resp.usage),
+                      ms=int((time.monotonic() - t0) * 1000))
         if resp.stop_reason == "refusal" or resp.parsed_output is None:
             raise ValueError(f"judge stop_reason={resp.stop_reason}")
         d = resp.parsed_output

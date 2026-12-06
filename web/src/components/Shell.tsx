@@ -1,12 +1,13 @@
 "use client";
 
-import { Bell, LogOut, Menu, PenLine, Settings, Shield, Trash2, X } from "lucide-react";
+import { BarChart3, Bell, LogOut, Menu, PenLine, Settings, Shield, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "./AppProvider";
 import { Landscape } from "./Landscape";
+import { Onboarding } from "./onboarding/Onboarding";
 import { Wordmark } from "./Logo";
 import { useDark } from "@/lib/useDark";
 import { Splash } from "./Splash";
@@ -54,6 +55,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <MobileBar onMenu={() => setOpen(true)} />
         {children}
       </div>
+      {!me.onboarded ? <Onboarding /> : null}
     </div>
   );
 }
@@ -69,11 +71,11 @@ function MobileBar({ onMenu }: { onMenu: () => void }) {
         <Wordmark size={32} />
       </Link>
       <div className="flex items-center">
-        <Link href="/inbox" className="icon-btn relative" aria-label={t.inbox}>
+        <Link href="/inbox" className="icon-btn relative" aria-label={t.inbox} data-tour="inbox">
           <Bell size={20} />
           {unread > 0 ? <Badge n={unread} /> : null}
         </Link>
-        <Link href="/chat" className="icon-btn" aria-label={t.newChat}>
+        <Link href="/chat" className="icon-btn" aria-label={t.newChat} data-tour="new-chat">
           <PenLine size={20} />
         </Link>
       </div>
@@ -129,7 +131,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
       </div>
 
       <div className="px-3">
-        <Link href="/chat" className="btn btn-primary w-full justify-start">
+        <Link href="/chat" className="btn btn-primary w-full justify-start" data-tour="new-chat">
           <PenLine size={17} />
           {t.newChat}
         </Link>
@@ -168,7 +170,7 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
       </nav>
 
       <div className="space-y-1 border-t-[3px] border-line px-3 py-3">
-        <Link href="/inbox" className={navItem("/inbox", pathname.startsWith("/inbox"))}>
+        <Link href="/inbox" className={navItem("/inbox", pathname.startsWith("/inbox"))} data-tour="inbox">
           <span className="relative">
             <Bell size={18} />
             {unread > 0 ? <Badge n={unread} /> : null}
@@ -180,10 +182,16 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
           {t.settings}
         </Link>
         {me?.role === "owner" ? (
-          <Link href="/admin" className={navItem("/admin", pathname.startsWith("/admin"))}>
-            <Shield size={18} />
-            {t.admin}
-          </Link>
+          <>
+            <Link href="/analytics" className={navItem("/analytics", pathname.startsWith("/analytics"))}>
+              <BarChart3 size={18} />
+              {t.analytics}
+            </Link>
+            <Link href="/admin" className={navItem("/admin", pathname.startsWith("/admin"))}>
+              <Shield size={18} />
+              {t.admin}
+            </Link>
+          </>
         ) : null}
         <button className={`${navItem("", false)} w-full`} onClick={() => void signOut()}>
           <LogOut size={18} />

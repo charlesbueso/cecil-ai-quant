@@ -1,0 +1,482 @@
+// Thin client for the Cecil API (FastAPI on the Pi / localhost).
+// Auth is a bearer token kept in localStorage; there are no cookies.
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+
+const TOKEN_KEY = "cecil.token";
+
+export function getToken(): string | null {
+  return typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+// ── Types (mirror backend/cecil/api/app.py and engine/turn.py) ───────
+
+export type Lang = "en" | "es";
+
+export interface Budget {
+  spent_usd: number;
+  cap_usd: number | null;
+  pool_spent_usd?: number;
+  pool_cap_usd?: number;
+}
+
+export interface Me {
+  id: number;
+  email: string;
+  display_name: string;
+  role: "owner" | "friend";
+  lang: Lang;
+  created_at: string;
+  budget: Budget;
+  unread: number;
+  currency: "MXN" | "USD";
+  onboarded: boolean;
+  from_v1: boolean;
+  fx_usdmxn: number | null;
+}
+
+export interface AdminUser extends Omit<Me, "budget" | "unread"> {
+  disabled: boolean;
+  monthly_cap_usd: number | null;
+  spent_this_month_usd: number;
+}
+
+export interface ConversationSummary {
+  id: number;
+  title: string | null;
+  lang: Lang;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Step {
+  id: string;
+  label: string;
+  status: "running" | "done" | "error";
+  ms?: number;
+}
+
+export interface ChartPoint {
+  time: string;
+  value?: number;
+  open?: number;
+  high?: number;
+  low?: number;
+  close?: number;
+}
+
+export interface ChartSpec {
+  kind: "price" | "compare";
+  title: string;
+  unit: "price" | "%";
+  series: { name: string; type: "candles" | "line"; data: ChartPoint[] }[];
+  levels: { label: string; price: number; tone: "good" | "bad" | "neutral" }[];
+}
+
+export interface Clarify {
+  question: string;
+  options: string[];
+}
+
+export interface Message {
+  id: number | string;
+  role: "user" | "assistant";
+  created_at?: string;
+  text: string;
+  attachments?: string[];
+  charts?: ChartSpec[];
+  steps?: Step[];
+  route?: string;
+  model?: string | null;
+  cost_usd?: number;
+  clarify?: Clarify;
+  // Client-only: shown for a turn finished in this tab (not stored by the server).
+  notices?: string[];
+  error?: string | null;
+}
+
+export interface Conversation {
+  id: number;
+  title: string | null;
+  lang: Lang;
+  messages: Message[];
+}
+
+export interface Notification {
+  id: number;
+  user_id: number;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export type TurnEvent =
+  | { type: "step"; id: string; label: string; status: Step["status"]; ms?: number }
+  | { type: "route"; route: string; label: string; eta_s: number; model: string | null }
+  | { type: "thinking"; delta: string }
+  | { type: "text"; delta: string }
+  | { type: "chart"; chart: ChartSpec }
+  | { type: "clarify"; question: string; options: string[] }
+  | { type: "notice"; message: string }
+  | { type: "error"; message: string }
+  | { type: "ping" }
+  | {
+      type: "done";
+      message_id: number | null;
+      conversation_id: number;
+      title: string;
+      cost_usd: number;
+    };
+
+export interface PulseItem {
+  symbol: string;
+  label_en: string;
+  label_es: string;
+  last: number;
+  change_pct: number;
+  month_pct: number;
+  spark: number[];
+}
+
+export interface Mover {
+  ticker: string;
+  last: number;
+  change_pct: number;
+}
+
+export interface Setup {
+  ticker: string;
+  entry: number;
+  target: number;
+  stop: number;
+  win_pct: number;
+  stop_pct: number;
+  recent_win_pct: number;
+  ev_pct: number;
+  trend_20d_pct: number;
+}
+
+export interface Headline {
+  title: string;
+  publisher: string | null;
+  published: string | null;
+  summary: string;
+  url: string;
+  ticker: string | null;
+}
+
+export interface Today {
+  ready: boolean;
+  updated_at: string | null;
+  pulse: PulseItem[];
+  movers: { up: Mover[]; down: Mover[] };
+  news: Headline[];
+  setups: { horizon_days: number; target_pct: number; stop_pct: number; items: Setup[] } | null;
+  tip: string;
+  fx_usdmxn: number | null;
+}
+
+export type CostParts = Record<
+  "output" | "cache_write" | "cache_read" | "input" | "search" | "other" | "thinking",
+  number
+> & { cache_savings?: number };
+
+export interface AnalyticsTurn {
+  id: number;
+  conversation_id: number | null;
+  message_id: number | null;
+  who?: string;
+  status: string;
+  route: string | null;
+  model: string | null;
+  rounds: number;
+  ms: number | null;
+  cost_usd: number;
+  started_at: string;
+}
+
+export interface Analytics {
+  days: number;
+  totals: {
+    cost_usd: number;
+    answers: number;
+    turns: number;
+    calls: number;
+    avg_cost_per_answer_usd: number;
+    median_seconds: number | null;
+    p90_seconds: number | null;
+    cache_savings_usd: number;
+    month_to_date_usd: number;
+    projected_month_usd: number;
+    tokens: Record<"input_tokens" | "output_tokens" | "cache_write_tokens" | "cache_read_tokens", number>;
+    avg_context_tokens: number;
+    max_context_tokens: number;
+  };
+  cost_parts: CostParts;
+  status: Record<string, number>;
+  by_purpose: { purpose: string; calls: number; cost_usd: number; output_tokens: number }[];
+  by_model: { model: string; calls: number; cost_usd: number; output_tokens: number }[];
+  by_route: { route: string; turns: number; cost_usd: number; avg_cost_usd: number; avg_seconds: number; avg_rounds: number }[];
+  by_user: {
+    user_id: number | null;
+    who: string;
+    role: string | null;
+    cost_usd: number;
+    answers: number;
+    turns: number;
+    avg_cost_usd: number;
+    top_route: string | null;
+    last_active: string | null;
+    share_pct: number;
+  }[];
+  daily: { date: string; by_user: Record<string, number>; cost_usd: number; answers: number }[];
+  tools: { tool: string; calls: number; turns: number; avg_turn_cost_usd: number }[];
+  costliest: AnalyticsTurn[];
+  insights: string[];
+}
+
+export interface AnalyticsUser {
+  user: { id: number; display_name: string; email: string; role: string } | null;
+  conversations: { id: number; title: string | null; updated_at: string; turns: number; answers: number; cost_usd: number; avg_ms: number }[];
+  cost_parts: CostParts;
+  cost_usd: number;
+}
+
+export interface AnalyticsCall {
+  purpose: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cache_write_tokens: number;
+  cache_read_tokens: number;
+  web_searches: number;
+  cost_usd: number;
+  ms: number | null;
+  thinking_chars: number | null;
+  text_chars: number | null;
+  created_at: string;
+}
+
+export interface AnalyticsConversation {
+  conversation: { id: number; title: string | null; user_id: number; who: string } | null;
+  turns: (AnalyticsTurn & { tools: string[]; question: string; calls: AnalyticsCall[]; cost_parts: CostParts; answer_chars: number; question_chars: number })[];
+  cost_usd: number;
+}
+
+// ── Errors ───────────────────────────────────────────────────────────
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The server could not be reached at all (Pi off, Wi-Fi down, tunnel down). */
+export class OfflineError extends Error {
+  constructor() {
+    super("offline");
+  }
+}
+
+type Listener = (status: number) => void;
+const authListeners = new Set<Listener>();
+/** Called on any 401 so the app can drop the session and show the login page. */
+export function onAuthFailure(fn: Listener) {
+  authListeners.add(fn);
+  return () => {
+    authListeners.delete(fn);
+  };
+}
+
+async function raw(path: string, init: RequestInit = {}, auth = true): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = getToken();
+  if (auth && token) headers.set("Authorization", `Bearer ${token}`);
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  } catch (err) {
+    if ((err as Error)?.name === "AbortError") throw err;
+    throw new OfflineError();
+  }
+  if (!res.ok) {
+    let detail = res.statusText || `Error ${res.status}`;
+    try {
+      const body = await res.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+      else if (Array.isArray(body?.detail)) detail = body.detail[0]?.msg ?? detail;
+    } catch {
+      /* not JSON */
+    }
+    if (res.status === 401 && auth && token) authListeners.forEach((fn) => fn(401));
+    throw new ApiError(res.status, detail);
+  }
+  return res;
+}
+
+async function json<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+  const res = await raw(path, init, auth);
+  return (await res.json()) as T;
+}
+
+const body = (data: unknown) => JSON.stringify(data);
+
+// ── Server-Sent Events over fetch (EventSource can't POST or send headers) ──
+
+export async function* readSSE<T>(res: Response, signal?: AbortSignal): AsyncGenerator<T> {
+  if (!res.body) return;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  try {
+    while (true) {
+      if (signal?.aborted) return;
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let idx: number;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const data = chunk
+          .split("\n")
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        if (!data) continue;
+        try {
+          yield JSON.parse(data) as T;
+        } catch {
+          /* ignore malformed chunk */
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// ── Endpoints ────────────────────────────────────────────────────────
+
+export const api = {
+  health: () => json<{ status: string; version: string; time: string }>("/api/health", {}, false),
+
+  login: (email: string, password: string) =>
+    json<{ token: string; user: Me }>(
+      "/api/auth/login",
+      { method: "POST", body: body({ email, password }) },
+      false,
+    ),
+  logout: () => json<{ status: string }>("/api/auth/logout", { method: "POST" }),
+  checkInvite: (token: string) =>
+    json<{ valid: boolean; role: string; note: string }>(
+      `/api/auth/invite/${encodeURIComponent(token)}`,
+      {},
+      false,
+    ),
+  acceptInvite: (data: {
+    token: string;
+    email: string;
+    password: string;
+    display_name: string;
+    lang: Lang;
+  }) =>
+    json<{ token: string; user: Me }>(
+      "/api/auth/accept-invite",
+      { method: "POST", body: body(data) },
+      false,
+    ),
+  resetPassword: (token: string, password: string) =>
+    json<{ status: string }>(
+      "/api/auth/reset",
+      { method: "POST", body: body({ token, password }) },
+      false,
+    ),
+
+  me: () => json<Me>("/api/me"),
+  patchMe: (data: { lang?: Lang; display_name?: string; currency?: "MXN" | "USD"; onboarded?: boolean }) =>
+    json<Me>("/api/me", { method: "PATCH", body: body(data) }),
+  profile: () => json<{ answers: Record<string, string[]> }>("/api/me/profile"),
+  saveProfile: (answers: Record<string, string[]>) =>
+    json<{ answers: Record<string, string[]> }>("/api/me/profile", {
+      method: "PUT",
+      body: body({ answers }),
+    }),
+
+  conversations: () => json<ConversationSummary[]>("/api/conversations"),
+  conversation: (id: number) => json<Conversation>(`/api/conversations/${id}`),
+  renameConversation: (id: number, title: string) =>
+    json(`/api/conversations/${id}`, { method: "PATCH", body: body({ title }) }),
+  deleteConversation: (id: number) => json(`/api/conversations/${id}`, { method: "DELETE" }),
+
+  chat: (
+    data: { conversation_id: number | null; text: string; attachments: string[]; deep_dive: boolean },
+    signal?: AbortSignal,
+  ) => raw("/api/chat", { method: "POST", body: body(data), signal }),
+
+  upload: (file: File | Blob, name = "image") => {
+    const fd = new FormData();
+    fd.append("file", file, (file as File).name ?? name);
+    return json<{ id: string; mime: string; size: number }>("/api/uploads", {
+      method: "POST",
+      body: fd,
+    });
+  },
+  uploadBlob: (id: string) => raw(`/api/uploads/${encodeURIComponent(id)}`).then((r) => r.blob()),
+  transcribe: (audio: Blob, lang: Lang) => {
+    const fd = new FormData();
+    const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+    fd.append("file", audio, `voice.${ext}`);
+    fd.append("lang", lang);
+    return json<{ text: string }>("/api/transcribe", { method: "POST", body: fd });
+  },
+
+  today: () => json<Today>("/api/today"),
+
+  notifications: (before?: number) =>
+    json<{ items: Notification[]; unread: number }>(
+      `/api/notifications${before ? `?before=${before}` : ""}`,
+    ),
+  markRead: (ids?: number[]) =>
+    json<{ unread: number }>("/api/notifications/read", {
+      method: "POST",
+      body: body({ ids: ids ?? null }),
+    }),
+  notificationStream: (signal: AbortSignal) => raw("/api/notifications/stream", { signal }),
+
+  // Owner only
+  makeInvite: (note: string, role: "friend" | "owner" = "friend") =>
+    json<{ url: string }>("/api/admin/invites", { method: "POST", body: body({ role, note }) }),
+  adminUsers: () =>
+    json<{
+      users: AdminUser[];
+      friends_pool: { spent_usd: number; cap_usd: number; default_friend_cap_usd: number };
+    }>("/api/admin/users"),
+  adminPatchUser: (id: number, data: { monthly_cap_usd?: number; disabled?: boolean }) =>
+    json(`/api/admin/users/${id}`, { method: "PATCH", body: body(data) }),
+  adminResetLink: (id: number) =>
+    json<{ url: string }>(`/api/admin/users/${id}/reset`, { method: "POST" }),
+  analytics: (days: number) => json<Analytics>(`/api/admin/analytics?days=${days}`),
+  analyticsUser: (id: number, days: number) =>
+    json<AnalyticsUser>(`/api/admin/analytics/users/${id}?days=${days}`),
+  analyticsConversation: (id: number) =>
+    json<AnalyticsConversation>(`/api/admin/analytics/conversations/${id}`),
+  adminUsage: () =>
+    json<{
+      month_start: string;
+      rows: { who: string; purpose: string; model: string; calls: number; cost_usd: number }[];
+    }>("/api/admin/usage"),
+};

@@ -39,6 +39,13 @@
   --series-3: #3f8f5a;
   --series-4: #d0679a;
   --series-5: #a07a1e;
+  /* analytics: validated categorical palette (CVD-safe, fixed order) */
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-4: #f2a600;
+  --viz-5: #ee7fac;
+  --viz-6: #008a17;
   color-scheme: light;
 }
 
@@ -66,6 +73,12 @@
     --series-3: #6cc48b;
     --series-4: #7fb4ea;
     --series-5: #f5ac8a;
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --viz-3: #00a888;
+    --viz-4: #d28e05;
+    --viz-5: #e24d8b;
+    --viz-6: #0aac23;
     color-scheme: dark;
   }
 }
@@ -429,13 +442,7 @@ h1, h2, h3, .font-display {
   }
 }
 
-/* Big monitors: scale the whole rem-based UI up a little */
-@media (min-width: 1900px) {
-  html { font-size: 112.5%; }
-}
-@media (min-width: 2400px) {
-  html { font-size: 125%; }
-}
+/* Big monitors: no font upscaling - wide screens show MORE (wider columns, market rail). */
 
 /* Respect "reduce motion" */
 @media (prefers-reduced-motion: reduce) {

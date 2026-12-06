@@ -1,12 +1,11 @@
 [Unit]
-Description=Cecil nightly database backup (local snapshot + copy to be-dev)
+Description=Cecil nightly database backup (consistent SQLite snapshots on the Zero's SD card)
 
 [Service]
 Type=oneshot
 User=charles
 Environment=CECIL_DATA_DIR=/home/charles/cecil-data
-ExecStart=/home/charles/cecil/.venv/bin/cecil backup /home/charles/cecil-data/backups
-# Off-device copy to the Pi 4 (be-dev). On be-dev this key is pinned in authorized_keys to
-#   command="rrsync /home/carlos/cecil-backups",restrict
-# so it can only write into that one folder.
-ExecStart=-/usr/bin/rsync -a --delete -e "ssh -i /home/charles/.ssh/id_cecil_backup -o BatchMode=yes" /home/charles/cecil-data/backups/ carlos@be-dev.local:
+# The SD card has plenty of room: keep a month of dailies and a year of weeklies.
+# The off-device copy is pulled by the PC at logon (deploy/pull-cecil-backup.ps1).
+ExecStart=/home/charles/cecil/.venv/bin/cecil backup /home/charles/cecil-data/backups --keep-daily 30 --keep-weekly 52
+Nice=10

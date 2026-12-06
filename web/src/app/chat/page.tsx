@@ -11,10 +11,8 @@ import {
   UserMessage,
   type LiveTurn,
 } from "@/components/chat/Messages";
-import { Landscape } from "@/components/Landscape";
-import { Logo } from "@/components/Logo";
 import { Shell } from "@/components/Shell";
-import { useDark } from "@/lib/useDark";
+import { MarketRail, Today } from "@/components/today/Today";
 import { api, ApiError, OfflineError, readSSE, type Message, type TurnEvent } from "@/lib/api";
 
 export default function ChatPage() {
@@ -76,7 +74,7 @@ function reduce(live: LiveTurn, ev: TurnEvent): LiveTurn {
 }
 
 function Chat({ convId }: { convId: number | null }) {
-  const { t, me, handleError, refreshConversations, refreshMe, conversations } = useApp();
+  const { t, handleError, refreshConversations, refreshMe, conversations } = useApp();
   const router = useRouter();
 
   const [handed] = useState(() => takeHandoff(convId));
@@ -113,6 +111,10 @@ function Chat({ convId }: { convId: number | null }) {
   }, [convId, handed, handleError]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // A question handed over by the onboarding ("?ask=..."): send it once, then clean the URL.
+  const askParam = useSearchParams().get("ask");
+  const asked = useRef(false);
 
   // Tab title follows the conversation.
   useEffect(() => {
@@ -219,12 +221,20 @@ function Chat({ convId }: { convId: number | null }) {
     [convId, router, refreshConversations, refreshMe, handleError, t],
   );
 
+  useEffect(() => {
+    if (!askParam || asked.current || convId !== null) return;
+    asked.current = true;
+    window.history.replaceState(null, "", "/chat/");
+    void send({ text: askParam, attachments: [], deepDive: false });
+  }, [askParam, convId, send]);
+
   const busy = live !== null;
   const empty = !loading && !missing && messages.length === 0 && !live;
   const lastIndex = messages.length - 1;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -233,7 +243,13 @@ function Chat({ convId }: { convId: number | null }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        <div className="mx-auto w-full max-w-3xl px-3 py-5 sm:px-6 sm:py-10">
+        <div
+          className={`mx-auto w-full px-3 py-5 sm:px-6 sm:py-10 ${
+            empty
+              ? "max-w-3xl xl:max-w-6xl 2xl:max-w-7xl min-[1900px]:max-w-[1680px]"
+              : "max-w-3xl xl:max-w-4xl min-[1900px]:max-w-5xl"
+          }`}
+        >
           {missing ? (
             <div className="py-20 text-center">
               <p className="text-muted">{t.notFound}</p>
@@ -242,7 +258,7 @@ function Chat({ convId }: { convId: number | null }) {
               </Link>
             </div>
           ) : empty ? (
-            <Welcome name={me?.display_name ?? ""} onPick={(text) => void send({ text, attachments: [], deepDive: false })} />
+            <Today onAsk={(text) => void send({ text, attachments: [], deepDive: false })} />
           ) : (
             <div className="space-y-7">
               {loading ? <LoadingLines /> : null}
@@ -254,6 +270,7 @@ function Chat({ convId }: { convId: number | null }) {
                     key={m.id}
                     msg={m}
                     canPick={!busy && i === lastIndex}
+                    convId={convId}
                     onPick={(o) => void send({ text: o, attachments: [], deepDive: false })}
                   />
                 ),
@@ -264,51 +281,17 @@ function Chat({ convId }: { convId: number | null }) {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] xl:max-w-4xl min-[1900px]:max-w-5xl">
         <Composer busy={busy} onSend={(p) => void send(p)} autoFocus />
         <p className="mt-2 text-center text-xs text-muted [@media(max-height:500px)]:hidden">{t.disclaimer}</p>
       </div>
     </div>
-  );
-}
-
-const SUGGESTION_COLORS = [
-  "bg-pink text-[#1b1714]",
-  "bg-yellow text-[#1b1714]",
-  "bg-sky text-[#1b1714]",
-  "bg-peach text-[#1b1714]",
-];
-
-function Welcome({ name, onPick }: { name: string; onPick: (text: string) => void }) {
-  const { t } = useApp();
-  const dark = useDark();
-  return (
-    <div className="animate-rise pt-2 sm:pt-[6vh] [@media(max-height:500px)]:pt-0">
-      <div className="card overflow-hidden">
-        <div className="relative h-[clamp(6.5rem,22dvh,13rem)] border-b-[3px] border-line [@media(max-height:500px)]:hidden">
-          <Landscape variant={dark ? "night" : "day"} focusY={560} className="absolute inset-0 h-full w-full" />
-        </div>
-        <div className="relative px-5 pb-6 sm:px-7">
-          <span className="absolute -top-10 left-5 animate-bob sm:-top-12 sm:left-7 [@media(max-height:500px)]:static [@media(max-height:500px)]:mt-4 [@media(max-height:500px)]:inline-block">
-            <Logo size={96} className="h-20 w-20 drop-shadow-[3px_3px_0_var(--line)] sm:h-24 sm:w-24 [@media(max-height:500px)]:h-12 [@media(max-height:500px)]:w-12" />
-          </span>
-          <h1 className="pt-12 font-display text-[clamp(1.6rem,5.5vw,2.25rem)] leading-tight font-black tracking-tight sm:pt-14 [@media(max-height:500px)]:pt-2">
-            {t.greeting(name)}
-          </h1>
-          <p className="mt-2 max-w-xl text-muted">{t.greetingSub}</p>
-        </div>
-      </div>
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        {t.suggestions.map((s, i) => (
-          <button
-            key={s}
-            onClick={() => onPick(s)}
-            className={`btn justify-start px-4 py-3 text-left text-[0.95rem] leading-snug font-semibold ${SUGGESTION_COLORS[i % SUGGESTION_COLORS.length]}`}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
+    {/* Market rail beside a conversation on very wide screens (traders' monitors) */}
+    {!empty && !missing ? (
+      <aside className="hidden w-80 shrink-0 overflow-y-auto border-l-[3px] border-line bg-surface 2xl:block min-[1900px]:w-96">
+        <MarketRail onAsk={(text) => void send({ text, attachments: [], deepDive: false })} />
+      </aside>
+    ) : null}
     </div>
   );
 }

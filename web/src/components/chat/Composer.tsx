@@ -123,6 +123,7 @@ export function Composer({
 
   return (
     <div
+      data-tour="composer"
       className="card p-2 transition-transform focus-within:-translate-x-px focus-within:-translate-y-px"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {

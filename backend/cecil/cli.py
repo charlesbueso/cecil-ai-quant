@@ -5,6 +5,7 @@
   cecil invite [--note TEXT]       print a friend invite link
   cecil reset-link EMAIL           print a password-reset link
   cecil backup DEST_DIR            write a consistent SQLite snapshot (nightly job)
+  cecil import-v1 FILE.json        import users + conversations exported from Cecil v1
 """
 
 from __future__ import annotations
@@ -40,6 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     bk.add_argument("dest", type=Path)
     bk.add_argument("--keep-daily", type=int, default=7)
     bk.add_argument("--keep-weekly", type=int, default=4)
+
+    sub.add_parser("backfill-turns", help="attach pre-analytics usage rows to turns")
+
+    im = sub.add_parser("import-v1", help="import users/conversations exported from Cecil v1")
+    im.add_argument("file", type=Path)
 
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -87,6 +93,18 @@ def main(argv: list[str] | None = None) -> int:
             print("No such user.", file=sys.stderr)
             return 1
         print(web_link("reset", auth.create_reset(u["id"], owner["id"] if owner else u["id"])))
+        return 0
+
+    if args.cmd == "backfill-turns":
+        from cecil import analytics
+
+        print(f"backfilled {analytics.backfill_turns()} turns")
+        return 0
+
+    if args.cmd == "import-v1":
+        from cecil import import_v1
+
+        print(import_v1.run(args.file))
         return 0
 
     if args.cmd == "backup":

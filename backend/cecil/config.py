@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     vapid_public_key: str = ""
     vapid_private_key: str = ""
 
+    # ── Backups: age public key ("age1..."). The private key never lives on this machine.
+    backup_age_recipient: str = ""
+
     # ── Limits ───────────────────────────────────────────────────────
     max_upload_mb: int = Field(default=12, ge=1, le=50)
     max_tool_rounds: int = Field(default=8, ge=1, le=20)

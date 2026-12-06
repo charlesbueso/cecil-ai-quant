@@ -235,6 +235,18 @@ async def process(doc_id: int) -> None:
         db.execute("UPDATE fin_docs SET status = 'error', note = ? WHERE id = ?", (msg[:600], doc_id))
 
 
+def pdf_text(data: bytes, max_pages: int = 12) -> str:
+    """Text layer of a PDF ('' if none or unreadable). Free and local: SAT receipts are plain text."""
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        return "\n".join((pg.extract_text() or "") for pg in reader.pages[:max_pages])
+    except Exception:  # noqa: BLE001 - a broken PDF falls back to the model
+        log.info("pdf text extraction failed", exc_info=True)
+        return ""
+
+
 async def _rows_for(uid: int, filename: str, data: bytes) -> tuple[str, list[fp.Row], list[str]]:
     kind = fp.sniff(filename, data)
     if kind in ("zip", "xml"):
@@ -264,6 +276,17 @@ async def _rows_for(uid: int, filename: str, data: bytes) -> tuple[str, list[fp.
         fid = fp.read_fidelity(fp.io_text(data))
         if fid is not None:
             return "fidelity", fid, [f"{len(fid)} movimientos de Fidelity"]
+    if kind == "pdf":
+        text = await asyncio.to_thread(pdf_text, data)
+        acuse = fp.read_acuse(text) if text else None
+        if acuse:
+            row = fp.acuse_row(acuse)
+            return "acuse", [row], [row.description or "Declaración"]
+        if text and fp.is_cancel_receipt(text):
+            raise FinanceError(
+                "Es un acuse de cancelación de CFDI, no un movimiento. La descarga del SAT ya deja fuera "
+                "las facturas canceladas."
+            )
     st = await extract_statement(uid, filename, data)
     rows = fp.statement_rows(st, filename)
     notes = [f"{st.institution} {st.account}: {len(rows)} movimientos"]
@@ -365,11 +388,15 @@ def summary(user_id: int, year: int | None = None) -> dict[str, Any]:
     rows = _rows(user_id, "AND date >= ? AND date <= ?", (f"{year}-01-01", f"{year}-12-31"))
     months: dict[str, dict[str, float]] = {f"{year}-{m:02d}": defaultdict(float) for m in range(1, 13)}
     t: dict[str, float] = defaultdict(float)
+    returns: list[dict[str, Any]] = []
     for r in rows:
         m = months.get(r["date"][:7])
         if m is None:
             continue
         k, meta = r["kind"], r["meta"]
+        if k == "tax_return":
+            returns.append(r)
+            continue
         if r["source"] == "sat":
             v = _mxn(r)
             rate = (meta.get("tipo_cambio") or 1.0) if r["currency"] != "MXN" else 1.0
@@ -404,21 +431,88 @@ def summary(user_id: int, year: int | None = None) -> dict[str, Any]:
                 t["fidelity_sold"] += r["amount"]
             elif k in ("dividend", "interest"):
                 t["fidelity_income"] += r["amount"]
+            elif k == "cash_in_lieu":
+                t["fidelity_sold"] += r["amount"]
+            elif k == "acat_in":  # shares moved in from another broker (market value, not cash)
+                t["fidelity_acat_in"] += r["amount"]
+            elif k in ("transfer_in", "transfer_out"):  # to/from their Fidelity Crypto account
+                t["fidelity_crypto_net"] += r["amount"]
         elif r["source"] == "bank":
             key = "bank_in" if r["amount"] > 0 else "bank_out"
             cur = "" if r["currency"] == "MXN" else f"_{r['currency'].lower()}"
             m[key + cur] += abs(r["amount"])
             t[key + cur] += abs(r["amount"])
+    decl, missing = _declarations(returns, year)
+    for d in decl:
+        if d["period"] == "anual":
+            t["annual_isr_a_favor"] += d["isr_a_favor"]
+            t["annual_isr_a_pagar"] += d["isr_a_pagar"]
+        else:
+            t["isr_provisional_paid"] += d["isr_a_pagar"]
+            t["iva_paid_to_sat"] += d["iva_a_pagar"]
+            t["iva_a_favor_declared"] += d["iva_a_favor"]
+            if d["total_a_pagar"]:
+                months[d["period"]]["taxes_paid"] += d["total_a_pagar"]
     return {
         "year": year,
         "years": ys,
         "rfc": _setting(user_id, "rfc"),
+        "returns": decl,
+        "returns_missing": missing,
         "totals": {k: round(v, 2) for k, v in t.items()},
         "months": [{"month": k, **{kk: round(vv, 2) for kk, vv in v.items()}} for k, v in months.items()],
         "coverage": coverage(user_id),
         "facts": facts(user_id),
         "entries": len(rows),
     }
+
+
+def _declarations(rows: list[dict[str, Any]], year: int) -> tuple[list[dict[str, Any]], list[str]]:
+    """The returns in force for each period (a later complementaria replaces what came before),
+    and the months between the first monthly return and last month that have none."""
+    latest: dict[Any, dict[str, Any]] = {}
+    for r in rows:
+        meta = r["meta"]
+        key = "annual" if meta.get("annual") else meta.get("month")
+        if key is None:
+            continue
+        if key not in latest or (meta.get("filed_at") or "") > (latest[key]["meta"].get("filed_at") or ""):
+            latest[key] = r
+    out = []
+    for key, r in latest.items():
+        meta = r["meta"]
+        isr = iva = isr_fav = iva_fav = 0.0
+        for c in meta.get("conceptos", []):
+            name = (c.get("concepto") or "").lower()
+            if "retenc" in name:  # returns filed as a withholding agent: kept in the row, not totaled
+                continue
+            if "valor agregado" in name or name.startswith("iva"):
+                iva += c.get("cantidad_a_pagar", 0.0)
+                iva_fav += c.get("a_favor", 0.0)
+            elif name.startswith("isr"):
+                isr += c.get("cantidad_a_pagar", 0.0)
+                isr_fav += c.get("a_favor", 0.0)
+        out.append(
+            {
+                "period": "anual" if key == "annual" else f"{year}-{key:02d}",
+                "tipo": meta.get("tipo"),
+                "filed_at": meta.get("filed_at"),
+                "isr_a_pagar": isr,
+                "iva_a_pagar": iva,
+                "isr_a_favor": isr_fav,
+                "iva_a_favor": iva_fav,
+                "total_a_pagar": -r["amount"],
+                "operacion": meta.get("operacion"),
+            }
+        )
+    out.sort(key=lambda d: d["period"])
+    monthly = [k for k in latest if k != "annual"]
+    missing: list[str] = []
+    if monthly:
+        today = date.today()
+        last = 12 if year < today.year else today.month - 1
+        missing = [f"{year}-{m:02d}" for m in range(min(monthly), last + 1) if m not in latest]
+    return out, missing
 
 
 def entries(
@@ -491,6 +585,8 @@ def tool_query(user_id: int, a: dict[str, Any]) -> dict[str, Any]:
             "by_month": active,
             "coverage": s["coverage"],
             "commitments": s["facts"],
+            "tax_returns_filed": s["returns"],
+            "months_without_a_return_acuse": s["returns_missing"],
         }
     where, params = _filters(
         q=a.get("search", ""),
@@ -550,9 +646,12 @@ TOOL: dict[str, Any] = {
     "description": (
         "The owner's private ledger: SAT CFDIs (payroll receipts, invoices they issued as a "
         "professional, invoices they received), bank statements, Fidelity activity, and fixed "
-        "commitments (e.g. student loan payments). Amounts are signed from the owner's side "
-        "(+ in, - out). view 'overview' = a year's totals by month, taxes withheld, coverage and "
-        "commitments; view 'query' = filter rows and group them. Use it for any question about the "
+        "commitments (e.g. student loan payments), plus the SAT receipts (acuses) of the tax returns they "
+        "filed. Amounts are signed from the owner's side "
+        "(+ in, - out). view 'overview' = a year's totals by month, taxes withheld, returns filed "
+        "(ISR/IVA paid or in their favor, months missing), coverage and commitments; view 'query' = "
+        "filter rows and group them. Fidelity kinds acat_in and corporate_action carry a market value, "
+        "not cash. Use it for any question about the "
         "owner's own income, spending, taxes, savings or how much they can invest."
     ),
     "input_schema": {
@@ -568,7 +667,8 @@ TOOL: dict[str, Any] = {
                 "description": "Row kind or 'any': payroll, invoice_issued, "
                 "invoice_received, credit_note_issued, credit_note_received, payment_issued, "
                 "payment_received, buy, sell, dividend, interest, deposit, withdrawal, fee, tax, "
-                "transfer_in, transfer_out, card_purchase, loan_payment, other.",
+                "transfer_in, transfer_out, card_purchase, loan_payment, tax_return, acat_in, "
+                "corporate_action, cash_in_lieu, reinvest, other.",
             },
             "date_from": {"type": "string", "description": "YYYY-MM-DD or empty."},
             "date_to": {"type": "string", "description": "YYYY-MM-DD or empty."},
@@ -587,7 +687,9 @@ NOTE = (
     "Fidelity, commitments like the Nelnet student loan). Use it whenever the question touches their "
     "own money or a recommendation depends on their cash flow (e.g. how much they can invest). Say "
     "which period and sources the numbers cover; if something is missing, say exactly what to "
-    "upload in Mis finanzas. Tax figures come from CFDIs and are estimates, not a tax return."
+    "upload in Mis finanzas. CFDI tax figures are estimates; the acuses show what they actually declared "
+    "and paid, so compare both (e.g. IVA charged minus withheld minus IVA on expenses vs. IVA paid) and "
+    "point out gaps, missing months or balances in their favor they could claim."
 )
 
 

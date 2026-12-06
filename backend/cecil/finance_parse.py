@@ -11,6 +11,7 @@ Every row is signed from the owner's side: + money in, - money out.
 from __future__ import annotations
 
 import base64
+import calendar
 import csv
 import hashlib
 import io
@@ -281,14 +282,28 @@ def cfdi_row(c: Cfdi, me: str) -> Row | None:
 
 # ── Fidelity ─────────────────────────────────────────────────────────
 
+# First match wins, so the specific patterns go first. Kinds that move no cash (shares arriving
+# from another broker, splits, mergers) are kept apart: their Amount is a market value, not money.
 FIDELITY_KINDS = [
     ("YOU BOUGHT", "buy"),
     ("YOU SOLD", "sell"),
     ("REINVESTMENT", "reinvest"),
     ("DIVIDEND RECEIVED", "dividend"),
+    ("IN LIEU OF FRX SHARE", "cash_in_lieu"),
+    ("CAP GAIN", "dividend"),
     ("INTEREST EARNED", "interest"),
-    ("INTEREST", "interest"),
     ("FOREIGN TAX", "tax"),
+    ("TRANSFER OF ASSETS", "acat_in"),
+    ("REVERSE SPLIT", "corporate_action"),
+    ("STOCK SPLIT", "corporate_action"),
+    ("MERGER", "corporate_action"),
+    ("SPIN-OFF", "corporate_action"),
+    ("DISTRIBUTION", "distribution"),
+    ("TO FIDELITY CRYPTO", "transfer_out"),
+    ("FROM FIDELITY CRYPTO", "transfer_in"),
+    ("WIRE TRANSFER TO", "withdrawal"),
+    ("WIRE TRANSFER FROM", "deposit"),
+    ("INTEREST", "interest"),
     ("FEE", "fee"),
     ("ELECTRONIC FUNDS TRANSFER RECEIVED", "deposit"),
     ("DIRECT DEPOSIT", "deposit"),
@@ -300,6 +315,9 @@ FIDELITY_KINDS = [
     ("WITHDRAWAL", "withdrawal"),
     ("DIRECT DEBIT", "withdrawal"),
 ]
+
+# Kinds whose Amount is not cash in or out of the account.
+NON_CASH_KINDS = {"acat_in", "corporate_action"}
 
 
 def _norm(h: str) -> str:
@@ -348,6 +366,11 @@ def read_fidelity(text: str) -> list[Row] | None:
         up = action.upper()
         kind = next((k for pat, k in FIDELITY_KINDS if pat in up), "other")
         sym = cells[i_sym].strip() if i_sym is not None else ""
+        qty = _f(cells[i_qty]) if i_qty is not None else 0.0
+        if kind == "acat_in" and not sym and not qty:
+            kind = "deposit"  # cash that came over with an account transfer
+        elif kind == "distribution":
+            kind = "corporate_action" if qty else "dividend"  # shares (e.g. a split) vs. cash
         acct = " ".join(
             x
             for x in (
@@ -372,6 +395,139 @@ def read_fidelity(text: str) -> list[Row] | None:
             )
         )
     return rows
+
+
+# ── SAT tax-return receipts (acuses de declaración) ──────────────────
+
+MESES = {
+    m: i
+    for i, m in enumerate(
+        "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(), 1
+    )
+}
+
+
+@dataclass
+class Acuse:
+    rfc: str
+    ejercicio: int
+    periodo: str  # "Mayo", "Del Ejercicio"…
+    month: int | None  # 1-12 for monthly returns, None for the annual one
+    tipo: str  # Normal / Complementaria
+    annual: bool
+    filed_at: str  # ISO date-time
+    due_on: str | None
+    operacion: str
+    conceptos: list[dict[str, Any]]
+    total_a_pagar: float
+    ingresos: list[str]
+
+
+def _dmy(v: str) -> str:
+    d, m, rest = v.strip().split("/", 2)
+    y, _, hm = rest.partition(" ")
+    return f"{y}-{m}-{d}" + (f"T{hm}" if hm else "")
+
+
+def _key(label: str) -> str:
+    """'Cantidad a pagar' -> 'cantidad_a_pagar' (accents dropped)."""
+    plain = label.lower().translate(str.maketrans("áéíóúñ", "aeioun"))
+    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_")
+
+
+def is_cancel_receipt(text: str) -> bool:
+    return "Folio Fiscal" in text and "Cancelaci" in text and "Impuestos que declara" not in text
+
+
+def read_acuse(text: str) -> Acuse | None:
+    """Parse the text of a SAT 'Acuse de recibo' for a monthly or annual return, or None."""
+    if "ACUSE DE RECIBO" not in text or "IMPUESTOS FEDERALES" not in text:
+        return None
+
+    rfc = re.search(r"RFC:\s*([A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3})", text)
+    ejercicio = re.search(r"Ejercicio:\s*(\d{4})", text)
+    filed = re.search(r"Fecha y hora de presentaci.n:\s*(\d{2}/\d{2}/\d{4} \d{2}:\d{2})", text)
+    operacion = re.search(r"N.mero de operaci.n:\s*(\d+)", text)
+    periodo = re.search(r"Per.odo de la declaraci.n:\s*(Del Ejercicio|[A-Za-zÁÉÍÓÚáéíóú]+)", text)
+    if not (rfc and ejercicio and filed and operacion and periodo):
+        return None
+    due = re.search(r"(?:Vencimiento Obligaci.n|Fecha de vencimiento):\s*(\d{2}/\d{2}/\d{4})", text)
+    tipo = re.search(r"Tipo de declaraci.n:\s*(\w+)", text)
+    per = periodo.group(1).strip()
+    annual = "EJERCICIO" in text.split("IMPUESTOS FEDERALES", 1)[0].upper() or per.lower() == "del ejercicio"
+
+    conceptos: list[dict[str, Any]] = []
+    block = re.search(
+        r"Impuestos que declara:(.*?)(?:INGRESOS QUE DECLARA|Sello digital|ACUSE DE RECIBO|$)", text, re.S
+    )
+    for ln in block.group(1).splitlines() if block else []:
+        label, sep, value = ln.partition(":")
+        if not sep:
+            continue
+        if label.strip().lower().startswith("concepto de pago"):
+            conceptos.append({"concepto": value.strip()})
+        elif conceptos and re.fullmatch(r"\s*-?\$?[\d,]+(\.\d+)?\s*", value):
+            conceptos[-1][_key(label)] = _f(value)
+    ingresos: list[str] = []
+    inc = re.search(r"INGRESOS QUE DECLARA:(.*?)(?:Sello digital|$)", text, re.S)
+    if inc:
+        ingresos = [x.strip() for x in inc.group(1).splitlines() if x.strip()]
+    total = re.search(r"Importe total\s*a\s*pagar:\s*\$?([\d,]+(?:\.\d+)?)", text)
+    return Acuse(
+        rfc=rfc.group(1),
+        ejercicio=int(ejercicio.group(1)),
+        periodo=per,
+        month=None if annual else MESES.get(per.lower()),
+        tipo=tipo.group(1) if tipo else "Normal",
+        annual=annual,
+        filed_at=_dmy(filed.group(1)),
+        due_on=_dmy(due.group(1)) if due else None,
+        operacion=operacion.group(1),
+        conceptos=conceptos,
+        total_a_pagar=_f(total.group(1)) if total else sum(c.get("cantidad_a_pagar", 0) for c in conceptos),
+        ingresos=ingresos,
+    )
+
+
+def acuse_row(a: Acuse) -> Row:
+    """One ledger entry per return, dated at the end of the period it declares; amount = what it asked
+    to pay."""
+    month = 12 if a.annual or not a.month else a.month
+    date = f"{a.ejercicio}-{month:02d}-{calendar.monthrange(a.ejercicio, month)[1]:02d}"
+    parts = []
+    for c in a.conceptos:
+        name = c["concepto"]
+        short = "IVA" if "valor agregado" in name.lower() or name.upper().startswith("IVA") else name
+        short = "ISR" if short.upper().startswith("ISR PERSONAS") else short
+        if c.get("a_favor"):
+            parts.append(f"{short}: a favor {c['a_favor']:,.0f}")
+        else:
+            parts.append(f"{short}: {c.get('cantidad_a_pagar', 0):,.0f}")
+    label = "Declaración anual" if a.annual else f"Declaración mensual {a.periodo}"
+    return Row(
+        uid=f"acuse:{a.operacion}",
+        source="sat",
+        date=date,
+        kind="tax_return",
+        amount=-round(a.total_a_pagar, 2) or 0.0,  # never -0.0
+        currency="MXN",
+        account=f"SAT {a.rfc}",
+        counterparty="SAT",
+        description=f"{label} {a.ejercicio} ({a.tipo}) · " + "; ".join(parts),
+        category="impuestos",
+        meta={
+            "ejercicio": a.ejercicio,
+            "periodo": a.periodo,
+            "month": a.month,
+            "annual": a.annual,
+            "tipo": a.tipo,
+            "filed_at": a.filed_at,
+            "due_on": a.due_on,
+            "operacion": a.operacion,
+            "conceptos": a.conceptos,
+            "ingresos": a.ingresos,
+        },
+    )
 
 
 # ── Bank statements and anything else (Claude) ───────────────────────

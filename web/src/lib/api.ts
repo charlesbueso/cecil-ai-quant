@@ -163,7 +163,7 @@ export interface Alert {
 export interface FinDoc {
   id: number;
   filename: string;
-  kind: "sat" | "fidelity" | "statement" | "unknown";
+  kind: "sat" | "fidelity" | "statement" | "acuse" | "unknown";
   size: number;
   status: "processing" | "done" | "error";
   entries: number;
@@ -194,6 +194,20 @@ export interface FinSummary {
   coverage: { source: string; account: string | null; currency: string; n: number; first: string; last: string }[];
   facts: FinFact[];
   entries: number;
+  returns: FinReturn[];
+  returns_missing: string[];
+}
+
+export interface FinReturn {
+  period: string; // "2025-05" or "anual"
+  tipo: string;
+  filed_at: string;
+  isr_a_pagar: number;
+  iva_a_pagar: number;
+  isr_a_favor: number;
+  iva_a_favor: number;
+  total_a_pagar: number;
+  operacion: string;
 }
 
 export interface FinEntry {

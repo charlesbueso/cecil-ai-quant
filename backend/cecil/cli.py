@@ -1,11 +1,11 @@
 """Admin command line, run on the server:
 
-  cecil serve                      start the API (used by systemd)
-  cecil create-owner EMAIL NAME    create the owner account (asks for a password)
-  cecil invite [--note TEXT]       print a friend invite link
-  cecil reset-link EMAIL           print a password-reset link
-  cecil backup DEST_DIR            write a consistent SQLite snapshot (nightly job)
-  cecil import-v1 FILE.json        import users + conversations exported from Cecil v1
+cecil serve                      start the API (used by systemd)
+cecil create-owner EMAIL NAME    create the owner account (asks for a password)
+cecil invite [--note TEXT]       print a friend invite link
+cecil reset-link EMAIL           print a password-reset link
+cecil backup DEST_DIR            write a consistent SQLite snapshot (nightly job)
+cecil import-v1 FILE.json        import users + conversations exported from Cecil v1
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ import argparse
 import getpass
 import logging
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -59,11 +58,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "serve":
         import uvicorn
 
-        uvicorn.run("cecil.api.app:app", host=args.host, port=args.port, workers=1,
-                    proxy_headers=True, forwarded_allow_ips="127.0.0.1", log_level="info",
-                    # Open SSE streams (every tab with Cecil open) would otherwise hold a
-                    # graceful shutdown until systemd kills it 90 s later, on every deploy.
-                    timeout_graceful_shutdown=8)
+        uvicorn.run(
+            "cecil.api.app:app",
+            host=args.host,
+            port=args.port,
+            workers=1,
+            proxy_headers=True,
+            forwarded_allow_ips="127.0.0.1",
+            log_level="info",
+            # Open SSE streams (every tab with Cecil open) would otherwise hold a
+            # graceful shutdown until systemd kills it 90 s later, on every deploy.
+            timeout_graceful_shutdown=8,
+        )
         return 0
 
     db.connect(s.db_path)
@@ -125,22 +131,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _backup(dest: Path, keep_daily: int, keep_weekly: int) -> int:
-    """Snapshot to DEST/daily/cecil-YYYYMMDD.sqlite3 (+ Sunday copies in weekly/), then prune."""
-    from cecil import db
+    """Snapshot to DEST/daily/ (+ Sunday copies in weekly/), then prune. Encrypted when a recipient is set."""
+    from cecil import backup
 
-    now = datetime.now(UTC)
-    daily = dest / "daily" / f"cecil-{now:%Y%m%d}.sqlite3"
-    db.backup_to(daily)
-    if now.weekday() == 6:
-        weekly = dest / "weekly" / f"cecil-{now:%Y%m%d}.sqlite3"
-        weekly.parent.mkdir(parents=True, exist_ok=True)
-        weekly.write_bytes(daily.read_bytes())
-    for folder, keep in ((dest / "daily", keep_daily), (dest / "weekly", keep_weekly)):
-        if folder.exists():
-            for old in sorted(folder.glob("cecil-*.sqlite3"))[:-keep]:
-                old.unlink()
-    print(f"Backup written: {daily}")
-    return 0
+    return backup.run(dest, keep_daily, keep_weekly)
 
 
 if __name__ == "__main__":

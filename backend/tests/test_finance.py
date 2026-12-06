@@ -354,3 +354,134 @@ def test_tool_refuses_a_friend_even_if_called(client, friend, fake_claude):
     chat(client, friend, "x")
     result = [c for c in fake_claude.calls if c["kind"] == "chat"][1]["messages"][-1]["content"][0]
     assert result["is_error"]
+
+
+# ── Fidelity: what moves cash and what doesn't ───────────────────────
+
+FIDELITY_EVENTS = """Run Date,Action,Symbol,Description,Type,Quantity,Price ($),Commission ($),Fees ($),Accrued Interest ($),Amount ($),Settlement Date
+02/29/2024,TRANSFER OF ASSETS ACAT RECEIVE ALPHABET INC CAP STK CL A (GOOGL) (Cash),GOOGL,ALPHABET INC CAP STK CL A,Cash,15,,,,,2076.9,
+02/29/2024,TRANSFER OF ASSETS ACAT RECEIVE (Cash),,No Description,Cash,0,,,,,327.43,
+07/18/2022,DISTRIBUTION ALPHABET INC CAP STK CL A (GOOGL) (Cash),GOOGL,ALPHABET INC CAP STK CL A,Cash,19,,,,,2071.57,
+06/17/2024,REVERSE SPLIT R/S FROM 92766K106#REOR M0051587780001 VIRGIN GALACTIC (SPCE) (Cash),SPCE,VIRGIN GALACTIC,Cash,5,,,,,58.5,
+04/25/2025,OTHER DEBIT transfer to Fidelity Crypto a/c (Cash),,No Description,Cash,0,,,,,-1000,
+06/30/2025,OTHER CREDIT transfer from Fidelity Crypto a/c (Cash),,No Description,Cash,0,,,,,850,
+12/08/2025,WIRE TRANSFER TO BANK (Cash),,No Description,Cash,0,,,,,-796.95,
+08/24/2026,IN LIEU OF FRX SHARE LEU PAYOUT GAMESQUARE (GAME) (Cash),GAME,GAMESQUARE,Cash,0,,,,,2.17,
+"""
+
+
+def test_fidelity_non_cash_events_are_not_money():
+    kinds = {(r.date, r.kind) for r in fp.read_fidelity(FIDELITY_EVENTS)}
+    assert kinds == {
+        ("2024-02-29", "acat_in"),  # shares from another broker
+        ("2024-02-29", "deposit"),  # the cash that came with them
+        ("2022-07-18", "corporate_action"),  # 20:1 split paid as a share distribution
+        ("2024-06-17", "corporate_action"),
+        ("2025-04-25", "transfer_out"),
+        ("2025-06-30", "transfer_in"),
+        ("2025-12-08", "withdrawal"),
+        ("2026-08-24", "cash_in_lieu"),
+    }
+
+
+# ── SAT acuses (tax-return receipts) ─────────────────────────────────
+
+
+def acuse_text(periodo, filed, op, conceptos, *, tipo="Normal", annual=False, total=None):
+    head = "DECLARACIÓN DEL EJERCICIO" if annual else "DECLARACIÓN PROVISIONAL O DEFINITIVA"
+    lines = []
+    for i, (name, fields) in enumerate(conceptos, 1):
+        lines.append(f"Concepto de pago {i}: {name}")
+        lines += [f"{k}: {v}" for k, v in fields.items()]
+    return (
+        "Impuestos que declara:\n" + "\n".join(lines) + f"\nACUSE DE RECIBO\n{head} DE IMPUESTOS FEDERALES\n"
+        f"RFC: {ME} Hoja 1 de 3\nNombre: CARLOS\nTipo de declaración: {tipo}\n"
+        f"Periodicidad: Mensual Período de la declaración: {periodo}\n"
+        f"Ejercicio: 2025 Fecha y hora de presentación: {filed}\n"
+        "Medio de presentación: Internet Vencimiento Obligación: 17/07/2025\n"
+        f"Versión: 16 Número de operación: {op}\nSello digital :\nabc==\n"
+        + (f"Línea de\nCaptura: 0425 3TDT Importe totala pagar:\n${total}\n" if total else "")
+    )
+
+
+ISR = "ISR personas físicas. Actividad empresarial y profesional"
+IVA = "Impuesto al Valor Agregado. Personas físicas"
+JUNE = acuse_text(
+    "Junio",
+    "15/07/2025 11:01",
+    "111",
+    [(ISR, {"A cargo": 0, "Cantidad a cargo": 0, "Cantidad a pagar": 0}), (IVA, {"A favor": 110})],
+)
+MAY = acuse_text(
+    "Mayo",
+    "01/06/2025 15:54",
+    "222",
+    [(ISR, {"A cargo": 0, "Cantidad a pagar": 0}), (IVA, {"A cargo": 320, "Cantidad a pagar": 320})],
+    total=320,
+)
+MAY_FIX = acuse_text(
+    "Mayo",
+    "20/06/2025 09:00",
+    "333",
+    [(ISR, {"Cantidad a pagar": 150}), (IVA, {"Cantidad a pagar": 320})],
+    tipo="Complementaria",
+    total="1,470",
+)
+ANNUAL = acuse_text(
+    "Del Ejercicio", "22/04/2026 13:08", "444", [("ISR PERSONAS FÍSICAS", {"A favor": "1,265"})], annual=True
+)
+
+
+def test_read_acuse_monthly_and_annual():
+    a = fp.read_acuse(MAY)
+    assert (a.rfc, a.ejercicio, a.month, a.tipo, a.operacion) == (ME, 2025, 5, "Normal", "222")
+    assert a.filed_at == "2025-06-01T15:54" and a.due_on == "2025-07-17" and a.total_a_pagar == 320
+    row = fp.acuse_row(a)
+    assert (row.date, row.kind, row.amount, row.uid) == ("2025-05-31", "tax_return", -320, "acuse:222")
+    j = fp.acuse_row(fp.read_acuse(JUNE))
+    assert j.amount == 0 and "IVA: a favor 110" in j.description
+    y = fp.read_acuse(ANNUAL)
+    assert y.annual and y.month is None and y.conceptos[0]["a_favor"] == 1265
+    assert fp.acuse_row(y).date == "2025-12-31"
+    assert fp.read_acuse("RFC Emisor: x\nFolio Fiscal Estatus de Proceso de Cancelación") is None
+
+
+def test_acuses_upload_and_summary(make_user, monkeypatch):
+    uid = make_user("owner2@test.io", "owner-password-1", "Carlos", role="owner")
+    texts = {
+        b"%PDF-1.4 may": MAY,
+        b"%PDF-1.4 jun": JUNE,
+        b"%PDF-1.4 fix": MAY_FIX,
+        b"%PDF-1.4 annual": ANNUAL,
+    }
+    texts[b"%PDF-1.4 cancel"] = "RFC Emisor:\nFolio Fiscal Estatus de Proceso de\nCancelación"
+
+    def no_model(*a, **k):
+        raise AssertionError("acuses must not reach the model")
+
+    monkeypatch.setattr(finance, "pdf_text", lambda data, **_: texts[data])
+    monkeypatch.setattr(finance, "extract_statement", no_model)
+    for name, data in [
+        ("may.pdf", b"%PDF-1.4 may"),
+        ("jun.pdf", b"%PDF-1.4 jun"),
+        ("y.pdf", b"%PDF-1.4 annual"),
+    ]:
+        doc = run(finance.add_file(uid, name, data))
+        assert doc["status"] == "done" and doc["kind"] == "acuse" and doc["entries"] == 1
+    bad = run(finance.add_file(uid, "acusecancelacion0.pdf", b"%PDF-1.4 cancel"))
+    assert bad["status"] == "error" and "cancelación" in bad["note"]
+
+    s = finance.summary(uid, 2025)
+    assert [d["period"] for d in s["returns"]] == ["2025-05", "2025-06", "anual"]
+    assert s["totals"]["iva_paid_to_sat"] == 320 and s["totals"]["iva_a_favor_declared"] == 110
+    assert s["totals"]["annual_isr_a_favor"] == 1265
+    assert s["returns_missing"][:2] == ["2025-07", "2025-08"]  # after May, nothing filed for July on
+
+    # A complementaria for May replaces the original return
+    run(finance.add_file(uid, "may-fix.pdf", b"%PDF-1.4 fix"))
+    s = finance.summary(uid, 2025)
+    may = next(d for d in s["returns"] if d["period"] == "2025-05")
+    assert may["tipo"] == "Complementaria" and may["isr_a_pagar"] == 150
+    assert s["totals"]["isr_provisional_paid"] == 150 and s["totals"]["iva_paid_to_sat"] == 320
+    over = finance.tool_query(uid, {"view": "overview", "year": 2025})
+    assert over["tax_returns_filed"] and "2025-07" in over["months_without_a_return_acuse"]

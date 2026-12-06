@@ -18,6 +18,7 @@ dependencies = [
     "pandas>=2.2",
     "numpy>=1.26",
     "pillow>=10.3",
+    "pypdf>=5",  # text layer of SAT receipts (acuses), read locally for free
 ]
 
 [project.optional-dependencies]

@@ -13,6 +13,7 @@ import {
   Shield,
   Target,
   Trash2,
+  Wallet,
   X,
 } from "lucide-react";
 import { IDEAS } from "./ideas/copy";
@@ -315,6 +316,7 @@ function useMenu(): MenuItem[] {
     { href: "/settings", label: t.settings, icon: Settings },
   ];
   if (me?.role === "owner") {
+    items.push({ href: "/finanzas", label: lang === "es" ? "Mis finanzas" : "My finances", icon: Wallet });
     items.push({ href: "/analytics", label: t.analytics, icon: BarChart3 });
     items.push({ href: "/admin", label: t.admin, icon: Shield });
   }

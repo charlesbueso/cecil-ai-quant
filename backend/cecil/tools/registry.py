@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from cecil import finance
 from cecil.tools import market, odds
 
 _PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"]
@@ -170,6 +171,15 @@ WEB_SEARCH_TOOL: dict[str, Any] = {"type": "web_search_20250305", "name": "web_s
 
 ALL_TOOLS: list[dict[str, Any]] = [*CLIENT_TOOLS, WEB_SEARCH_TOOL]
 
+# The owner also gets their private ledger. Kept as a separate, fixed list so each conversation's
+# tool list (and its prompt cache) never changes.
+_FIN_TOOL = {**finance.TOOL, "eager_input_streaming": True}
+OWNER_TOOLS: list[dict[str, Any]] = [*CLIENT_TOOLS, _FIN_TOOL, WEB_SEARCH_TOOL]
+
+
+def tools_for(user: dict[str, Any]) -> list[dict[str, Any]]:
+    return OWNER_TOOLS if user.get("role") == "owner" else ALL_TOOLS
+
 
 # ── Friendly step labels for the live progress UI ─────────────────────
 
@@ -189,6 +199,7 @@ def step_label(name: str, args: dict[str, Any], lang: str) -> str:
         "trade_odds": f"Calculando las probabilidades de {t}" if es else f"Calculating the odds for {t}",
         "trade_plan": f"Armando el plan de {t}" if es else f"Writing the plan for {t}",
         "create_alert": f"Creando tu alerta de {t}" if es else f"Setting up your {t} alert",
+        "my_finances": "Revisando tus finanzas" if es else "Checking your finances",
         "cancel_alert": f"Cancelando tu alerta de {t}" if es else f"Cancelling your {t} alert",
         "web_search": "Buscando en la web" if es else "Searching the web",
     }
@@ -230,7 +241,7 @@ def _validate(schema: dict[str, Any], args: Any) -> str | None:
     return None
 
 
-_SCHEMAS = {t["name"]: t["input_schema"] for t in CLIENT_TOOLS}
+_SCHEMAS = {t["name"]: t["input_schema"] for t in [*CLIENT_TOOLS, _FIN_TOOL]}
 
 _IMPL: dict[str, Callable[..., Any]] = {
     "get_quote": lambda a: market.get_quote(a["ticker"]),
@@ -289,6 +300,16 @@ def _turn_owner() -> tuple[int, int | None]:
     return turn["user_id"], turn["conversation_id"]
 
 
+def _my_finances(a: dict[str, Any]) -> dict[str, Any]:
+    from cecil.db import query_one
+
+    uid, _ = _turn_owner()
+    who = query_one("SELECT role FROM users WHERE id = ?", (uid,))
+    if not who or who["role"] != "owner":  # never offered to friends; refuse anyway
+        raise market.DataError("This tool is not available.")
+    return finance.tool_query(uid, a)
+
+
 def _create_alert(a: dict[str, Any]) -> dict[str, Any]:
     from cecil import alerts
 
@@ -326,6 +347,9 @@ async def run_tool(name: str, args: Any) -> ToolOutcome:
                 f"Plan registered as idea #{plan['id']} (shown to the user as a followable card).",
                 ui_events=[{"type": "plan", "plan": plan}],
             )
+        if name == "my_finances":
+            result = await asyncio.to_thread(_my_finances, args)
+            return ToolOutcome(json.dumps(result, ensure_ascii=False, default=str))
         if name == "create_alert":
             alert = await asyncio.to_thread(_create_alert, args)
             ccy = alert["currency"]

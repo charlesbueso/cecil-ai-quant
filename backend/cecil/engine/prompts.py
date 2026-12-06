@@ -121,7 +121,8 @@ ALERTS_NOTE = (
 
 def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
                tz: str = "America/Mexico_City", wants_picks: bool = False,
-               currency: str = "MXN", fx: float | None = None, alerts: str = "") -> str:
+               currency: str = "MXN", fx: float | None = None, alerts: str = "",
+               finance: str = "") -> str:
     now = datetime.now(ZoneInfo(tz))
     facts_text = "\n".join(f"- {f}" for f in facts) if facts else "- (none confirmed yet)"
     return (
@@ -134,6 +135,8 @@ def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
         f"User's name: {user_name}.\n"
         f"Confirmed facts about the user:\n{facts_text}\n"
         f"{ALERTS_NOTE}\n{alerts or 'The user has no active alerts.'}\n"
+        + (f"{finance}\n" if finance else "")
+        +
         f"{ROUTE_GUIDANCE[route]}"
         + (f"\n{PICKS_NOTE}" if wants_picks else "")
     )

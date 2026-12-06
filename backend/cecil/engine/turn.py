@@ -31,13 +31,13 @@ from typing import Any
 
 import anthropic
 
-from cecil import alerts, budget, db, today, turnlog
+from cecil import alerts, budget, db, finance, today, turnlog
 from cecil.config import get_settings
 from cecil.engine import judge as judge_mod
 from cecil.engine.prompts import SYSTEM_PROMPT, turn_notes
 from cecil.llm.client import THINKING, chat_request_options, get_client
 from cecil.llm.pricing import Usage, usage_from_response
-from cecil.tools.registry import ALL_TOOLS, run_tool, step_label
+from cecil.tools.registry import run_tool, step_label, tools_for
 
 log = logging.getLogger(__name__)
 
@@ -263,7 +263,8 @@ async def _run_turn(*, turn: turnlog.Turn, user: dict[str, Any], conversation_id
                        facts=_confirmed_facts(user["id"]), tz=s.timezone,
                        wants_picks=decision.wants_picks,
                        currency=user.get("currency") or "MXN", fx=today.usd_mxn(),
-                       alerts=alerts.turn_note(user["id"]))
+                       alerts=alerts.turn_note(user["id"]),
+                       finance=finance.NOTE if user["role"] == "owner" else "")
     history = load_api_history(conversation_id)
     _save(conversation_id, "user", user_content,
           {"text": text, "attachments": [a.upload_id for a in attachments]})
@@ -351,7 +352,7 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
             max_tokens=max_tokens,
             system=[{"type": "text", "text": system_prompt}],
             messages=messages,
-            tools=ALL_TOOLS,
+            tools=tools_for(user),
             thinking=THINKING,
             output_config={"effort": EFFORT[route]},
             cache_control={"type": "ephemeral"},

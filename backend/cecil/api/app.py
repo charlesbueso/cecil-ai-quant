@@ -24,6 +24,7 @@ from cecil import (
     auth,
     budget,
     db,
+    finance,
     ideas,
     notifications,
     profile,
@@ -53,6 +54,7 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("CECIL_NO_BACKGROUND"):
         today.start_background()
         alerts.start_background()
+        finance.resume_pending()
     yield
     db.close()
 
@@ -519,6 +521,73 @@ def cancel_alert(alert_id: int, user: dict = Depends(current_user)) -> dict[str,
         return alerts.cancel(user["id"], alert_id)
     except Exception as exc:
         raise _bad(exc, 404) from exc
+
+
+# ── Mis finanzas (owner only) ────────────────────────────────────────
+
+class FactBody(BaseModel):
+    label: str = Field(min_length=1, max_length=120)
+    amount: float | None = None
+    currency: Literal["MXN", "USD"] = "MXN"
+    frequency: Literal["monthly", "yearly", "once", "none"] = "monthly"
+    starts_on: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}(-\d{2})?$")
+    ends_on: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}(-\d{2})?$")
+    note: str = Field(default="", max_length=300)
+
+
+@app.post("/api/finance/files")
+async def finance_upload(files: list[UploadFile] = File(...),
+                         owner: dict = Depends(owner_user)) -> list[dict]:
+    out = []
+    for f in files[:20]:
+        data = await f.read(finance.MAX_FILE_BYTES + 1)  # bounded: never buffer more
+        try:
+            doc = finance.add_file(owner["id"], f.filename or "archivo", data)
+        except finance.FinanceError as exc:
+            out.append({"filename": f.filename, "status": "error", "note": str(exc)})
+            continue
+        if not doc.get("duplicate"):
+            finance.start(doc["id"])
+            security.audit("finance_upload", actor_id=owner["id"], target=str(doc["id"]))
+        out.append(doc)
+    return out
+
+
+@app.get("/api/finance/files")
+def finance_files(owner: dict = Depends(owner_user)) -> list[dict[str, Any]]:
+    return finance.docs(owner["id"])
+
+
+@app.delete("/api/finance/files/{doc_id}")
+def finance_delete_file(doc_id: int, owner: dict = Depends(owner_user)) -> dict[str, str]:
+    try:
+        finance.delete_doc(owner["id"], doc_id)
+    except finance.FinanceError as exc:
+        raise _bad(exc, 404) from exc
+    return {"status": "deleted"}
+
+
+@app.get("/api/finance/summary")
+def finance_summary(year: int | None = None, owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return finance.summary(owner["id"], year)
+
+
+@app.get("/api/finance/entries")
+def finance_entries(q: str = "", source: str = "", kind: str = "", date_from: str = "", date_to: str = "",
+                    limit: int = 100, offset: int = 0, owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return finance.entries(owner["id"], q=q[:80], source=source[:20], kind=kind[:30],
+                           date_from=date_from[:10], date_to=date_to[:10], limit=limit, offset=offset)
+
+
+@app.post("/api/finance/facts")
+def finance_add_fact(body: FactBody, owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    return finance.add_fact(owner["id"], body.model_dump())
+
+
+@app.delete("/api/finance/facts/{fact_id}")
+def finance_delete_fact(fact_id: int, owner: dict = Depends(owner_user)) -> dict[str, str]:
+    finance.delete_fact(owner["id"], fact_id)
+    return {"status": "deleted"}
 
 
 @app.get("/api/track-record")

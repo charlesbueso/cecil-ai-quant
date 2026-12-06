@@ -158,6 +158,60 @@ export interface Alert {
   currency: "USD" | "MXN";
 }
 
+// ── Mis finanzas (owner only) ──
+
+export interface FinDoc {
+  id: number;
+  filename: string;
+  kind: "sat" | "fidelity" | "statement" | "unknown";
+  size: number;
+  status: "processing" | "done" | "error";
+  entries: number;
+  skipped: number;
+  note: string | null;
+  period: string | null;
+  created_at: string;
+  duplicate?: boolean;
+}
+
+export interface FinFact {
+  id: number;
+  label: string;
+  amount: number | null;
+  currency: "MXN" | "USD";
+  frequency: "monthly" | "yearly" | "once" | "none";
+  starts_on: string | null;
+  ends_on: string | null;
+  note: string | null;
+}
+
+export interface FinSummary {
+  year: number;
+  years: number[];
+  rfc: string | null;
+  totals: Record<string, number>;
+  months: ({ month: string } & Record<string, number>)[];
+  coverage: { source: string; account: string | null; currency: string; n: number; first: string; last: string }[];
+  facts: FinFact[];
+  entries: number;
+}
+
+export interface FinEntry {
+  id: number;
+  source: "sat" | "fidelity" | "bank";
+  account: string | null;
+  date: string;
+  kind: string;
+  amount: number;
+  currency: string;
+  counterparty: string | null;
+  rfc: string | null;
+  description: string | null;
+  category: string | null;
+  ticker: string | null;
+  quantity: number | null;
+}
+
 export interface Clarify {
   question: string;
   options: string[];
@@ -577,6 +631,26 @@ export const api = {
   createAlert: (data: { ticker: string; kind: Alert["kind"]; price?: number | null; note?: string }) =>
     json<Alert>("/api/alerts", { method: "POST", body: body(data) }),
   cancelAlert: (id: number) => json<Alert>(`/api/alerts/${id}`, { method: "DELETE" }),
+
+  financeFiles: () => json<FinDoc[]>("/api/finance/files"),
+  financeUpload: (files: File[]) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f, f.name));
+    return json<(FinDoc | { filename: string; status: "error"; note: string })[]>("/api/finance/files", {
+      method: "POST",
+      body: fd,
+    });
+  },
+  financeDeleteFile: (id: number) => json<{ status: string }>(`/api/finance/files/${id}`, { method: "DELETE" }),
+  financeSummary: (year?: number) => json<FinSummary>(`/api/finance/summary${year ? `?year=${year}` : ""}`),
+  financeEntries: (p: { q?: string; source?: string; limit?: number; offset?: number }) => {
+    const qs = new URLSearchParams();
+    Object.entries(p).forEach(([k, v]) => v !== undefined && v !== "" && qs.set(k, String(v)));
+    return json<{ total: number; items: FinEntry[] }>(`/api/finance/entries?${qs}`);
+  },
+  financeAddFact: (f: Omit<FinFact, "id" | "note" | "ends_on"> & { note?: string }) =>
+    json<FinFact>("/api/finance/facts", { method: "POST", body: body(f) }),
+  financeDeleteFact: (id: number) => json<{ status: string }>(`/api/finance/facts/${id}`, { method: "DELETE" }),
 
   notifications: (before?: number) =>
     json<{ items: Notification[]; unread: number }>(

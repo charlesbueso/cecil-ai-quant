@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 
-/** Facundo - Cecil's face. Small sizes use a tighter head-only crop. */
+/** Facundo - Cecil's face, cut out along his silhouette (scripts/make-logo.py). Small sizes use a tighter head crop. */
 export function Logo({ size = 36, className = "" }: { size?: number; className?: string }) {
   const src = size <= 56 ? "/brand/facundo-badge-sm.webp" : "/brand/facundo-badge.webp";
   return (

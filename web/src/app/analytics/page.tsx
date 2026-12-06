@@ -3,7 +3,7 @@
 import { ArrowLeft, ChevronDown, Lightbulb } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Shell } from "@/components/Shell";
 import {
@@ -75,6 +75,8 @@ const L = {
     parts: { output: "Output", cache_write: "Cache writes", cache_read: "Cache reads", input: "Input", search: "Web search", other: "Voice / other" },
     noData: "No usage in this period yet.",
     ownerOnly: "Only the owner can see analytics.",
+    currency: "Currency",
+    fxNote: (fx: number) => `Pesos at today's rate: $${fx.toFixed(2)} MXN per dollar`,
   },
   es: {
     title: "Analítica",
@@ -124,14 +126,30 @@ const L = {
     parts: { output: "Output", cache_write: "Escritura de caché", cache_read: "Lectura de caché", input: "Input", search: "Búsqueda web", other: "Voz / otros" },
     noData: "Todavía no hay uso en este periodo.",
     ownerOnly: "Solo el dueño puede ver la analítica.",
+    currency: "Moneda",
+    fxNote: (fx: number) => `Pesos al tipo de cambio de hoy: $${fx.toFixed(2)} MXN por dólar`,
   },
 };
 
 const PART_KEYS = ["output", "cache_write", "cache_read", "input", "search", "other"] as const;
 const VIZ = ["var(--viz-1)", "var(--viz-2)", "var(--viz-3)", "var(--viz-4)", "var(--viz-5)", "var(--viz-6)"];
 
-const usd = (v: number, digits?: number) =>
-  `$${v.toFixed(digits ?? (Math.abs(v) < 0.1 ? 4 : Math.abs(v) < 10 ? 3 : 2))}`;
+type Money = (usdValue: number, digits?: number) => string;
+
+/** Amounts are stored in USD; shown in USD or in pesos at today's rate. */
+function moneyFormatter(mxn: boolean, fx: number | null): Money {
+  const rate = mxn && fx ? fx : 1;
+  const prefix = mxn && fx ? "MX$" : "$";
+  return (usdValue, digits) => {
+    const v = usdValue * rate;
+    const d = digits ?? (Math.abs(v) < 0.1 ? 4 : Math.abs(v) < 10 ? 3 : 2);
+    return prefix + v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+}
+
+const MoneyCtx = createContext<Money>(moneyFormatter(false, null));
+const useMoneyFmt = () => useContext(MoneyCtx);
+const CCY_KEY = "cecil.analytics.ccy";
 const pct = (part: number, total: number) => (total ? `${((part / total) * 100).toFixed(0)}%` : "0%");
 
 // ── Page ─────────────────────────────────────────────────────────────
@@ -145,6 +163,16 @@ function AnalyticsView() {
   const convId = Number(params.get("c")) || null;
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Analytics | null>(null);
+  const fx = me?.fx_usdmxn ?? null;
+  const [ccy, setCcy] = useState<"USD" | "MXN">(() => {
+    const saved = typeof window !== "undefined" ? localStorage.getItem(CCY_KEY) : null;
+    return saved === "USD" || saved === "MXN" ? saved : me?.currency === "MXN" ? "MXN" : "USD";
+  });
+  const money = useMemo(() => moneyFormatter(ccy === "MXN", fx), [ccy, fx]);
+  const pickCcy = (v: "USD" | "MXN") => {
+    setCcy(v);
+    localStorage.setItem(CCY_KEY, v);
+  };
 
   useEffect(() => {
     document.title = `${c.title} · Cecil`;
@@ -167,12 +195,35 @@ function AnalyticsView() {
   const go = (q: string) => router.push(`/analytics/${q ? `?${q}` : ""}`);
 
   return (
+    <MoneyCtx.Provider value={money}>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-7xl space-y-7 px-4 py-8 sm:px-6 sm:py-10 min-[1900px]:max-w-[1760px]">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-4xl font-black tracking-tight">{c.title}</h1>
             <p className="mt-1 text-muted">{c.sub}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="radiogroup"
+            aria-label={c.currency}
+            title={fx ? c.fxNote(fx) : undefined}
+            className="inline-flex rounded-xl border-2 border-line bg-surface p-0.5 text-sm shadow-[2px_2px_0_var(--line)]"
+          >
+            {(["USD", "MXN"] as const).map((v) => (
+              <button
+                key={v}
+                role="radio"
+                aria-checked={ccy === v}
+                disabled={v === "MXN" && !fx}
+                onClick={() => pickCcy(v)}
+                className={`touch-target rounded-lg px-3 py-1 font-bold ${
+                  ccy === v ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"
+                }`}
+              >
+                {v}
+              </button>
+            ))}
           </div>
           <div className="inline-flex rounded-xl border-2 border-line bg-surface p-0.5 text-sm shadow-[2px_2px_0_var(--line)]">
             {[7, 30, 90].map((d) => (
@@ -186,6 +237,7 @@ function AnalyticsView() {
                 {c.range(d)}
               </button>
             ))}
+          </div>
           </div>
         </header>
 
@@ -202,12 +254,14 @@ function AnalyticsView() {
         )}
       </div>
     </div>
+    </MoneyCtx.Provider>
   );
 }
 
 // ── Dashboard ────────────────────────────────────────────────────────
 
 function Dashboard({ d, onUser, onConv }: { d: Analytics; onUser: (id: number) => void; onConv: (id: number) => void }) {
+  const usd = useMoneyFmt();
   const { lang } = useApp();
   const c = L[lang];
   const t = d.totals;
@@ -341,9 +395,14 @@ function Dashboard({ d, onUser, onConv }: { d: Analytics; onUser: (id: number) =
 
 function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" }) {
   return (
-    <div className="card p-4">
+    <div className="card @container min-w-0 p-4">
       <p className="text-xs font-bold tracking-wide text-muted uppercase">{label}</p>
-      <p className={`mt-1 font-display text-3xl leading-none font-black tabular-nums ${tone === "good" ? "text-good" : ""}`}>
+      {/* Scales with the card so long peso amounts (MX$1,234.56) never spill out */}
+      <p
+        className={`mt-1 font-display text-[clamp(1.2rem,16cqi,1.875rem)] leading-none font-black tabular-nums [overflow-wrap:anywhere] ${
+          tone === "good" ? "text-good" : ""
+        }`}
+      >
         {value}
       </p>
       {sub ? <p className="mt-1.5 text-xs text-muted">{sub}</p> : null}
@@ -420,6 +479,7 @@ function Status({ s }: { s: string }) {
 
 /** 100% stacked bar of cost components, with a labeled legend (values always visible). */
 function CostPartsCard({ parts, total, context }: { parts: CostParts; total: number; context: string }) {
+  const usd = useMoneyFmt();
   const { lang } = useApp();
   const c = L[lang];
   const items = PART_KEYS.map((k, i) => ({ k, v: parts[k] || 0, color: VIZ[i] })).filter((x) => x.v > 0);
@@ -458,6 +518,7 @@ function CostPartsCard({ parts, total, context }: { parts: CostParts; total: num
 
 /** Daily spend, stacked by person, with a hover tooltip. */
 function DailyChart({ d, color }: { d: Analytics; color: (who: string) => string }) {
+  const usd = useMoneyFmt();
   const { lang } = useApp();
   const c = L[lang];
   const [hover, setHover] = useState<number | null>(null);
@@ -543,6 +604,7 @@ function DailyChart({ d, color }: { d: Analytics; color: (who: string) => string
 // ── Drill-downs ──────────────────────────────────────────────────────
 
 function UserDrill({ id, days, onBack, onOpen }: { id: number; days: number; onBack: () => void; onOpen: (cid: number) => void }) {
+  const usd = useMoneyFmt();
   const { lang, handleError } = useApp();
   const c = L[lang];
   const [u, setU] = useState<AnalyticsUser | null>(null);
@@ -594,6 +656,7 @@ function UserDrill({ id, days, onBack, onOpen }: { id: number; days: number; onB
 }
 
 function ConversationDrill({ id, onBack }: { id: number; onBack: () => void }) {
+  const usd = useMoneyFmt();
   const { lang, handleError } = useApp();
   const c = L[lang];
   const [d, setD] = useState<AnalyticsConversation | null>(null);

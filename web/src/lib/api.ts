@@ -331,9 +331,22 @@ export interface AnalyticsCall {
   created_at: string;
 }
 
+export interface AnalyticsPlan {
+  ticker: string;
+  action: string | null;
+  entry: number;
+  target: number;
+  stop: number;
+  horizon_days: number | null;
+  win_pct: number | null;
+  conviction: string | null;
+  status: string | null;
+  return_pct: number | null;
+}
+
 export interface AnalyticsConversation {
   conversation: { id: number; title: string | null; user_id: number; who: string } | null;
-  turns: (AnalyticsTurn & { tools: string[]; question: string; calls: AnalyticsCall[]; cost_parts: CostParts; answer_chars: number; question_chars: number })[];
+  turns: (AnalyticsTurn & { tools: string[]; question: string; answer: string; plans: AnalyticsPlan[]; calls: AnalyticsCall[]; cost_parts: CostParts; answer_chars: number; question_chars: number })[];
   cost_usd: number;
 }
 

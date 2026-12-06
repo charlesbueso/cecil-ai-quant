@@ -14,6 +14,7 @@ import {
   type CostParts,
 } from "@/lib/api";
 import { timeAgo } from "@/lib/i18n";
+import { Markdown } from "@/components/chat/Markdown";
 
 export default function AnalyticsPage() {
   return (
@@ -68,6 +69,9 @@ const L = {
     tokens: "Tokens",
     context: (a: number, m: number) => `Avg context ${a.toLocaleString()} tokens · max ${m.toLocaleString()}`,
     callsTable: "Model calls",
+    showAnswer: "Show answer",
+    hideAnswer: "Hide answer",
+    noAnswer: "No answer saved for this turn.",
     parts: { output: "Output", cache_write: "Cache writes", cache_read: "Cache reads", input: "Input", search: "Web search", other: "Voice / other" },
     noData: "No usage in this period yet.",
     ownerOnly: "Only the owner can see analytics.",
@@ -114,6 +118,9 @@ const L = {
     tokens: "Tokens",
     context: (a: number, m: number) => `Contexto prom. ${a.toLocaleString()} tokens · máx ${m.toLocaleString()}`,
     callsTable: "Llamadas al modelo",
+    showAnswer: "Ver respuesta",
+    hideAnswer: "Ocultar respuesta",
+    noAnswer: "No se guardó respuesta en este turno.",
     parts: { output: "Output", cache_write: "Escritura de caché", cache_read: "Lectura de caché", input: "Input", search: "Búsqueda web", other: "Voz / otros" },
     noData: "Todavía no hay uso en este periodo.",
     ownerOnly: "Solo el dueño puede ver la analítica.",
@@ -591,6 +598,7 @@ function ConversationDrill({ id, onBack }: { id: number; onBack: () => void }) {
   const c = L[lang];
   const [d, setD] = useState<AnalyticsConversation | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  const [shown, setShown] = useState<Set<number>>(() => new Set());
   useEffect(() => {
     let alive = true;
     api
@@ -628,7 +636,7 @@ function ConversationDrill({ id, onBack }: { id: number; onBack: () => void }) {
                   <p className="text-xs text-muted">
                     #{i + 1} · {timeAgo(t.started_at, lang)} · {t.route ?? "-"} · {t.model ?? "-"}
                   </p>
-                  <p className="mt-1 font-semibold">{t.question || "…"}</p>
+                  <p className="mt-1 whitespace-pre-line font-semibold">{t.question || "…"}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-display text-2xl font-black tabular-nums">{usd(t.cost_usd)}</p>
@@ -663,6 +671,46 @@ function ConversationDrill({ id, onBack }: { id: number; onBack: () => void }) {
                     </code>
                   ))}
                 </p>
+              ) : null}
+              <button
+                className="touch-target mt-3 flex items-center gap-1 text-xs font-bold text-muted hover:text-ink"
+                aria-expanded={shown.has(t.id)}
+                onClick={() =>
+                  setShown((s) => {
+                    const n = new Set(s);
+                    if (n.has(t.id)) n.delete(t.id);
+                    else n.add(t.id);
+                    return n;
+                  })
+                }
+              >
+                <ChevronDown size={14} className={shown.has(t.id) ? "rotate-180" : ""} />
+                {shown.has(t.id) ? c.hideAnswer : c.showAnswer}
+                {t.plans.length ? ` · ${t.plans.map((p) => p.ticker).join(", ")}` : ""}
+              </button>
+              {shown.has(t.id) ? (
+                <div className="mt-2 space-y-3 rounded-xl border-2 border-line bg-surface-2 p-3 sm:p-4">
+                  {t.plans.length ? (
+                    <ul className="flex flex-wrap gap-2">
+                      {t.plans.map((p, j) => (
+                        <li key={j} className="chip gap-2 py-1 text-xs tabular-nums">
+                          <span className="font-black">{p.ticker}</span>
+                          <span>
+                            {p.entry} → {p.target} · stop {p.stop}
+                          </span>
+                          {p.win_pct != null ? <span className="text-muted">{Math.round(p.win_pct)}%</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {t.answer ? (
+                    <div className="text-sm sm:max-h-[32rem] sm:overflow-y-auto">
+                      <Markdown text={t.answer} />
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted">{c.noAnswer}</p>
+                  )}
+                </div>
               ) : null}
               <button
                 className="touch-target mt-3 flex items-center gap-1 text-xs font-bold text-muted hover:text-ink"

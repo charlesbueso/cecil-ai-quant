@@ -322,6 +322,21 @@ def user_detail(user_id: int, days: int = 30) -> dict[str, Any]:
             "cost_usd": round(sum(x["cost_usd"] or 0 for x in usage), 4)}
 
 
+PLAN_FIELDS = ("ticker", "action", "entry", "target", "stop", "horizon_days", "win_pct", "conviction",
+               "status", "return_pct")
+
+
+def _answer(message_id: int | None) -> dict[str, Any]:
+    """What Cecil showed for a turn (owner-only view: Carlos reads full answers to audit quality)."""
+    if message_id is None:
+        return {}
+    row = db.query_one("SELECT display FROM messages WHERE id = ? AND role = 'assistant'", (message_id,))
+    try:
+        return json.loads(row["display"]) if row and row["display"] else {}
+    except ValueError:
+        return {}
+
+
 def conversation_detail(conversation_id: int) -> dict[str, Any]:
     conv = db.query_one("SELECT c.id, c.title, c.user_id, u.display_name AS who FROM conversations c "
                         "JOIN users u ON u.id = c.user_id WHERE c.id = ?", (conversation_id,))
@@ -337,7 +352,10 @@ def conversation_detail(conversation_id: int) -> dict[str, Any]:
         calls = db.query("SELECT purpose, model, input_tokens, output_tokens, cache_write_tokens, "
                          "cache_read_tokens, web_searches, cost_usd, ms, thinking_chars, text_chars, "
                          "created_at FROM usage WHERE turn_id = ? ORDER BY id", (t["id"],))
-        out.append({**t, "tools": json.loads(t["tools"] or "[]"), "question": q[:300],
+        answer = _answer(t["message_id"])
+        out.append({**t, "tools": json.loads(t["tools"] or "[]"), "question": q,
+                    "answer": answer.get("text", ""),
+                    "plans": [{k: p.get(k) for k in PLAN_FIELDS} for p in answer.get("plans", [])],
                     "calls": calls, "cost_parts": _sum_parts(calls)})
     return {"conversation": conv, "turns": out,
             "cost_usd": round(sum(t["cost_usd"] or 0 for t in turns), 5)}

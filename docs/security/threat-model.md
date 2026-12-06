@@ -62,8 +62,9 @@ APIs (trusted to answer, **not** trusted for content: news and web pages are dat
 - **Prompt injection** through news or web pages could skew an answer. Cecil's tools are
   read-only (no trades, no messages, no money moves), so the worst case is a bad
   recommendation, which the odds check and the user's judgment should catch.
-- **Carlos can see friends' questions** in Analytics (to understand cost). Answers are not
-  shown there, and Analytics never shows positions. **Friends should be told this.**
+- **Carlos can read friends' questions and Cecil's full answers** in Analytics (decided
+  2026-12-06, to audit answer quality and cost). Only the owner role can open that view
+  (tested). **Friends should be told this.**
 - **Single device.** If the Pi dies, Cecil is down until it's restored from backup (minutes
   with a spare SD card). No high availability: it isn't worth the cost here.
 - **Chunked uploads without `Content-Length`** spool to the Pi's disk before the size check.

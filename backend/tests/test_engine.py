@@ -133,3 +133,14 @@ def test_deep_dive_is_owner_only(client, friend, fake_claude):
     evs = chat(client, friend, "analiza a fondo", deep_dive=True)
     assert next(e for e in evs if e["type"] == "route")["route"] == "analysis"
     assert any(e["type"] == "notice" for e in evs)
+
+
+def test_owner_sees_friends_full_answers_in_analytics(client, owner, friend, fake_claude):
+    fake_claude.turns = [([text("Compra MU arriba de $100, objetivo $120, stop $92.")], "end_turn")]
+    cid = chat(client, friend, "¿Qué compro esta semana?")[-1]["conversation_id"]
+    d = client.get(f"/api/admin/analytics/conversations/{cid}", headers=owner).json()
+    turn = d["turns"][0]
+    assert turn["question"] == "¿Qué compro esta semana?"
+    assert turn["answer"] == "Compra MU arriba de $100, objetivo $120, stop $92."
+    assert turn["plans"] == []
+    assert client.get(f"/api/admin/analytics/conversations/{cid}", headers=friend).status_code == 403

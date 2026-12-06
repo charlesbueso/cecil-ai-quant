@@ -1,85 +1,106 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ACC, passwordScore } from "@/components/account/copy";
+import { PasswordField } from "@/components/account/PasswordField";
 import { useApp } from "@/components/AppProvider";
 import { AuthCard, FormError } from "@/components/AuthCard";
 import { api, ApiError, OfflineError } from "@/lib/api";
 
 export default function ResetPage() {
-  const { t, reportOffline } = useApp();
+  const { lang, t, signIn, reportOffline } = useApp();
+  const c = ACC[lang];
+  const router = useRouter();
   const token = useSearchParams().get("t") ?? "";
+  const [who, setWho] = useState<{ display_name: string; email: string; first_time: boolean } | null>(null);
+  const [state, setState] = useState<"checking" | "ok" | "invalid">(token ? "checking" : "invalid");
   const [password, setPassword] = useState("");
-  const [repeat, setRepeat] = useState("");
+  const [changeEmail, setChangeEmail] = useState(false);
+  const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState<string | null>(token ? null : t.missingToken);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    api
+      .checkReset(token)
+      .then((w) => {
+        setWho(w);
+        setState("ok");
+      })
+      .catch((err) => {
+        if (err instanceof OfflineError) reportOffline();
+        else setState("invalid");
+      });
+  }, [token, reportOffline]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (password !== repeat) {
-      setError(t.passwordsDontMatch);
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
-      await api.resetPassword(token, password);
-      setDone(true);
+      const res = await api.resetPassword(token, password, changeEmail ? email.trim() : undefined);
+      signIn(res.token, res.user);
+      router.replace("/chat/");
     } catch (err) {
       if (err instanceof OfflineError) reportOffline();
       else setError(err instanceof ApiError ? err.message : t.somethingWrong);
+      setBusy(false);
     }
-    setBusy(false);
   }
 
+  if (state !== "ok" || !who) {
+    return (
+      <AuthCard title={c.recoverTitle}>
+        {state === "checking" ? (
+          <p className="text-muted">{t.loading}</p>
+        ) : (
+          <div className="space-y-5">
+            <p>{c.linkInvalid}</p>
+            <Link href="/recover" className="btn btn-primary w-full">
+              {c.askNew}
+            </Link>
+          </div>
+        )}
+      </AuthCard>
+    );
+  }
+
+  const first = who.display_name.split(" ")[0];
   return (
-    <AuthCard title={t.resetTitle}>
-      {done ? (
-        <div className="space-y-5">
-          <p>{t.resetDone}</p>
-          <Link href="/login" className="btn btn-primary w-full">
-            {t.signIn}
-          </Link>
-        </div>
-      ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <div>
-            <label className="label" htmlFor="pw">
-              {t.newPassword} <span className="font-normal">· {t.passwordHint}</span>
-            </label>
+    <AuthCard title={c.resetHello(first)} subtitle={who.first_time ? c.resetFirst : c.resetAgain}>
+      <form onSubmit={submit} className="space-y-5">
+        <div>
+          <p className="label">{c.yourEmail}</p>
+          {changeEmail ? (
             <input
-              id="pw"
               className="field"
-              type="password"
-              autoComplete="new-password"
+              type="email"
+              autoComplete="email"
               required
-              minLength={10}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              placeholder={c.newEmail}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
             />
-          </div>
-          <div>
-            <label className="label" htmlFor="pw2">
-              {t.repeatPassword}
-            </label>
-            <input
-              id="pw2"
-              className="field"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value)}
-            />
-          </div>
-          <FormError message={error} />
-          <button className="btn btn-primary w-full" disabled={busy || !token}>
-            {t.savePassword}
+          ) : (
+            <p className="truncate font-semibold">{who.email}</p>
+          )}
+          <button
+            type="button"
+            onClick={() => setChangeEmail((v) => !v)}
+            className="touch-target mt-1 text-sm font-bold text-accent hover:underline"
+          >
+            {changeEmail ? c.keepEmail : c.changeEmail}
           </button>
-        </form>
-      )}
+        </div>
+        <PasswordField id="pw" label={t.newPassword} value={password} onChange={setPassword} meter autoFocus />
+        <FormError message={error} />
+        <button className="btn btn-primary w-full" disabled={busy || passwordScore(password) === 0}>
+          {busy ? c.entering : c.enter}
+        </button>
+      </form>
     </AuthCard>
   );
 }

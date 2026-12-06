@@ -201,11 +201,84 @@ def accept_invite(token: str, email: str, password: str, display_name: str,
     return new_session(user_id), user
 
 
-def reset_password(token: str, new_password: str) -> None:
+def check_reset(token: str) -> dict[str, Any]:
+    """Who a reset link is for (to greet them by name)."""
     row = _take_token(token, "reset")
+    user = db.query_one("SELECT display_name, email, password_hash FROM users WHERE id = ?",
+                        (row["user_id"],))
+    if not user:
+        raise AuthError("This link is invalid or has expired. Ask the owner for a new one.")
+    return {"display_name": user["display_name"], "email": user["email"],
+            "first_time": user["password_hash"].startswith("!")}
+
+
+def _check_email(email: str, user_id: int) -> str:
+    email = email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 200:
+        raise AuthError("Please use a valid email address.")
+    other = db.query_one("SELECT id FROM users WHERE email = ? AND id != ?", (email, user_id))
+    if other:
+        raise AuthError("An account with that email already exists.")
+    return email
+
+
+def reset_password(token: str, new_password: str, new_email: str | None = None
+                   ) -> tuple[str, dict[str, Any]]:
+    """Set a new password (and optionally a new email); returns a fresh session."""
+    row = _take_token(token, "reset")
+    uid = row["user_id"]
+    email = _check_email(new_email, uid) if new_email else None
     with db.transaction():
         db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                   (hash_password(new_password), row["user_id"]))
+                   (hash_password(new_password), uid))
+        if email:
+            db.execute("UPDATE users SET email = ? WHERE id = ?", (email, uid))
         db.execute("UPDATE tokens SET used_at = ? WHERE token_hash = ?",
                    (_iso(_now()), row["token_hash"]))
-        db.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))
+        db.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
+        db.execute("UPDATE access_requests SET handled_at = ? WHERE user_id = ? AND "
+                   "handled_at IS NULL", (_iso(_now()), uid))
+    user = db.query_one("SELECT * FROM users WHERE id = ?", (uid,))
+    assert user
+    return new_session(uid), user
+
+
+def change_password(user: dict[str, Any], current: str, new: str, keep_token: str) -> None:
+    if not verify_password(user["password_hash"], current):
+        raise AuthError("Your current password is incorrect.")
+    with db.transaction():
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                   (hash_password(new), user["id"]))
+        # sign out other devices, keep this one
+        db.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                   (user["id"], _hash_token(keep_token)))
+
+
+def change_email(user: dict[str, Any], password: str, new_email: str) -> None:
+    if not verify_password(user["password_hash"], password):
+        raise AuthError("Your password is incorrect.")
+    db.execute("UPDATE users SET email = ? WHERE id = ?",
+               (_check_email(new_email, user["id"]), user["id"]))
+
+
+def logout_everywhere(user_id: int) -> None:
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+
+def request_access(email: str, client_key: str) -> int | None:
+    """Forgot password / first time: record a request for the owner. Never reveals
+    whether the email exists. Returns the request id (or None)."""
+    key = f"recover|{client_key}"
+    if _throttled(key):
+        raise AuthError("Too many requests. Please wait 15 minutes and try again.")
+    _record_failure(key)  # counts every request, not only failures
+    user = db.query_one("SELECT id FROM users WHERE email = ? AND disabled = 0",
+                        (email.strip().lower(),))
+    if not user:
+        return None
+    recent = db.query_one("SELECT id FROM access_requests WHERE user_id = ? AND handled_at IS NULL "
+                          "AND created_at > ?", (user["id"], _iso(_now() - timedelta(hours=24))))
+    if recent:
+        return None
+    return db.execute("INSERT INTO access_requests (user_id, email) VALUES (?,?)",
+                      (user["id"], email.strip().lower()))

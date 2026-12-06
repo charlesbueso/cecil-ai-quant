@@ -40,10 +40,21 @@ export interface Me {
   fx_usdmxn: number | null;
 }
 
-export interface AdminUser extends Omit<Me, "budget" | "unread"> {
+export interface AdminUser extends Omit<Me, "budget" | "unread" | "fx_usdmxn"> {
   disabled: boolean;
   monthly_cap_usd: number | null;
   spent_this_month_usd: number;
+  has_password: boolean;
+  last_active: string | null;
+  access_request_id: number | null;
+}
+
+export interface AccessLink {
+  url: string;
+  display_name: string;
+  first_time: boolean;
+  lang: Lang;
+  valid_hours: number;
 }
 
 export interface ConversationSummary {
@@ -399,12 +410,25 @@ export const api = {
       { method: "POST", body: body(data) },
       false,
     ),
-  resetPassword: (token: string, password: string) =>
-    json<{ status: string }>(
-      "/api/auth/reset",
-      { method: "POST", body: body({ token, password }) },
+  checkReset: (token: string) =>
+    json<{ display_name: string; email: string; first_time: boolean }>(
+      `/api/auth/reset/${encodeURIComponent(token)}`,
+      {},
       false,
     ),
+  resetPassword: (token: string, password: string, email?: string) =>
+    json<{ token: string; user: Me }>(
+      "/api/auth/reset",
+      { method: "POST", body: body({ token, password, email: email || null }) },
+      false,
+    ),
+  recover: (email: string) =>
+    json<{ status: string }>("/api/auth/recover", { method: "POST", body: body({ email }) }, false),
+  changePassword: (current: string, next: string) =>
+    json<{ status: string }>("/api/me/password", { method: "POST", body: body({ current, new: next }) }),
+  changeEmail: (email: string, password: string) =>
+    json<Me>("/api/me/email", { method: "POST", body: body({ email, password }) }),
+  logoutAll: () => json<{ status: string }>("/api/me/logout-all", { method: "POST" }),
 
   me: () => json<Me>("/api/me"),
   patchMe: (data: { lang?: Lang; display_name?: string; currency?: "MXN" | "USD"; onboarded?: boolean }) =>
@@ -467,8 +491,11 @@ export const api = {
     }>("/api/admin/users"),
   adminPatchUser: (id: number, data: { monthly_cap_usd?: number; disabled?: boolean }) =>
     json(`/api/admin/users/${id}`, { method: "PATCH", body: body(data) }),
-  adminResetLink: (id: number) =>
-    json<{ url: string }>(`/api/admin/users/${id}/reset`, { method: "POST" }),
+  adminResetLink: (id: number) => json<AccessLink>(`/api/admin/users/${id}/reset`, { method: "POST" }),
+  accessRequests: () =>
+    json<{ id: number; user_id: number; email: string; created_at: string; display_name: string }[]>(
+      "/api/admin/access-requests",
+    ),
   analytics: (days: number) => json<Analytics>(`/api/admin/analytics?days=${days}`),
   analyticsUser: (id: number, days: number) =>
     json<AnalyticsUser>(`/api/admin/analytics/users/${id}?days=${days}`),

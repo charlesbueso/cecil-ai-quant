@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { LangToggle } from "@/components/AuthCard";
 import { Shell } from "@/components/Shell";
+import { AccountSecurity } from "@/components/account/AccountSecurity";
 import { ONB } from "@/components/onboarding/copy";
 import { ProfileForm } from "@/components/onboarding/ProfileForm";
 import { api } from "@/lib/api";
@@ -101,6 +102,8 @@ function Settings() {
         </section>
 
         <InvestorProfile />
+
+        <AccountSecurity />
 
         <section className="card space-y-4 p-5 sm:p-6">
           <h2 className="font-display text-2xl font-black">{t.budgetTitle}</h2>

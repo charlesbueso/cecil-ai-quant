@@ -83,6 +83,21 @@ class AcceptInviteBody(BaseModel):
 class ResetBody(BaseModel):
     token: str = Field(max_length=200)
     password: str = Field(max_length=200)
+    email: str | None = Field(default=None, max_length=200)
+
+
+class RecoverBody(BaseModel):
+    email: str = Field(max_length=200)
+
+
+class PasswordBody(BaseModel):
+    current: str = Field(max_length=200)
+    new: str = Field(max_length=200)
+
+
+class EmailBody(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
 
 
 def _me(user: dict[str, Any]) -> dict[str, Any]:
@@ -132,12 +147,36 @@ def accept_invite(body: AcceptInviteBody) -> dict[str, Any]:
     return {"token": token, "user": _me(user)}
 
 
-@app.post("/api/auth/reset")
-def reset(body: ResetBody) -> dict[str, str]:
+@app.get("/api/auth/reset/{token}")
+def check_reset(token: str) -> dict[str, Any]:
     try:
-        auth.reset_password(body.token, body.password)
+        return auth.check_reset(token)
+    except auth.AuthError as exc:
+        raise _bad(exc, 404) from exc
+
+
+@app.post("/api/auth/reset")
+def reset(body: ResetBody) -> dict[str, Any]:
+    try:
+        token, user = auth.reset_password(body.token, body.password, body.email or None)
     except auth.AuthError as exc:
         raise _bad(exc) from exc
+    return {"token": token, "user": _me(user)}
+
+
+@app.post("/api/auth/recover")
+def recover(body: RecoverBody, request: Request) -> dict[str, str]:
+    """Forgot password / first time in 2.0. Same answer whether or not the email exists."""
+    try:
+        rid = auth.request_access(body.email, client_key(request))
+    except auth.AuthError as exc:
+        raise _bad(exc, 429) from exc
+    if rid:
+        u = db.query_one("SELECT u.display_name, u.lang FROM access_requests r JOIN users u ON "
+                         "u.id = r.user_id WHERE r.id = ?", (rid,))
+        if u:
+            notifications.notify_owners("access", f"{u['display_name']} pidió acceso a Cecil",
+                                        body.email.strip().lower(), f"/admin/?req={rid}")
     return {"status": "ok"}
 
 
@@ -175,6 +214,32 @@ def patch_me(body: MePatch, user: dict = Depends(current_user)) -> dict[str, Any
                    (body.display_name.strip(), user["id"]))
     fresh = db.query_one("SELECT * FROM users WHERE id = ?", (user["id"],))
     return _me(fresh)  # type: ignore[arg-type]
+
+
+@app.post("/api/me/password")
+def change_password(body: PasswordBody, user: dict = Depends(current_user),
+                    token: str = Depends(bearer_token)) -> dict[str, str]:
+    try:
+        auth.change_password(user, body.current, body.new, token)
+    except auth.AuthError as exc:
+        raise _bad(exc) from exc
+    return {"status": "ok"}
+
+
+@app.post("/api/me/email")
+def change_email(body: EmailBody, user: dict = Depends(current_user)) -> dict[str, Any]:
+    try:
+        auth.change_email(user, body.password, body.email)
+    except auth.AuthError as exc:
+        raise _bad(exc) from exc
+    fresh = db.query_one("SELECT * FROM users WHERE id = ?", (user["id"],))
+    return _me(fresh)  # type: ignore[arg-type]
+
+
+@app.post("/api/me/logout-all")
+def logout_all(user: dict = Depends(current_user)) -> dict[str, str]:
+    auth.logout_everywhere(user["id"])
+    return {"status": "ok"}
 
 
 @app.get("/api/me/profile")
@@ -410,10 +475,19 @@ def make_invite(body: InviteBody, owner: dict = Depends(owner_user)) -> dict[str
 def admin_users(owner: dict = Depends(owner_user)) -> dict[str, Any]:
     users = db.query("SELECT * FROM users ORDER BY id")
     s = get_settings()
+    v1 = {r["v2_id"] for r in db.query("SELECT v2_id FROM v1_imports WHERE kind = 'user'")}
+    last = {r["user_id"]: r["at"] for r in db.query(
+        "SELECT user_id, MAX(started_at) AS at FROM turns GROUP BY user_id")}
+    pending = {r["user_id"]: r["id"] for r in db.query(
+        "SELECT user_id, MAX(id) AS id FROM access_requests WHERE handled_at IS NULL "
+        "GROUP BY user_id")}
     return {
         "users": [{**auth.public_user(u), "disabled": bool(u["disabled"]),
                    "monthly_cap_usd": u["monthly_cap_usd"],
-                   "spent_this_month_usd": round(budget.spent_this_month(u["id"]), 4)}
+                   "spent_this_month_usd": round(budget.spent_this_month(u["id"]), 4),
+                   "has_password": not u["password_hash"].startswith("!"),
+                   "from_v1": u["id"] in v1, "last_active": last.get(u["id"]),
+                   "access_request_id": pending.get(u["id"])}
                   for u in users],
         "friends_pool": {"spent_usd": round(budget.friends_spent_this_month(), 4),
                          "cap_usd": s.friends_pool_monthly_usd,
@@ -437,11 +511,24 @@ def admin_patch_user(user_id: int, body: UserPatch,
 
 
 @app.post("/api/admin/users/{user_id}/reset")
-def admin_reset_link(user_id: int, owner: dict = Depends(owner_user)) -> dict[str, str]:
-    if not db.query_one("SELECT id FROM users WHERE id = ?", (user_id,)):
+def admin_reset_link(user_id: int, owner: dict = Depends(owner_user)) -> dict[str, Any]:
+    u = db.query_one("SELECT id, display_name, password_hash, lang FROM users WHERE id = ?",
+                     (user_id,))
+    if not u:
         raise HTTPException(status_code=404, detail="User not found.")
-    token = auth.create_reset(user_id, owner["id"])
-    return {"url": web_link("reset", token)}
+    first_time = u["password_hash"].startswith("!")
+    token = auth.create_reset(user_id, owner["id"], hours=24 * 7 if first_time else 48)
+    db.execute("UPDATE access_requests SET handled_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+               "WHERE user_id = ? AND handled_at IS NULL", (user_id,))
+    return {"url": web_link("reset", token), "display_name": u["display_name"],
+            "first_time": first_time, "lang": u["lang"], "valid_hours": 24 * 7 if first_time else 48}
+
+
+@app.get("/api/admin/access-requests")
+def admin_access_requests(owner: dict = Depends(owner_user)) -> list[dict[str, Any]]:
+    return db.query("SELECT r.id, r.user_id, r.email, r.created_at, u.display_name FROM "
+                    "access_requests r JOIN users u ON u.id = r.user_id WHERE r.handled_at IS NULL "
+                    "ORDER BY r.id DESC")
 
 
 @app.get("/api/admin/analytics")

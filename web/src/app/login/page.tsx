@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
+import { ACC } from "@/components/account/copy";
 import { AuthCard, FormError } from "@/components/AuthCard";
 import { api, ApiError, OfflineError } from "@/lib/api";
 
 export default function LoginPage() {
-  const { me, t, signIn, reportOffline } = useApp();
+  const { me, t, lang, signIn, reportOffline } = useApp();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +36,20 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthCard title={t.welcomeBack} footer={<>{t.inviteOnly} {t.forgot}</>}>
+    <AuthCard
+      title={t.welcomeBack}
+      footer={
+        <>
+          <Link
+            href={`/recover/${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ""}`}
+            className="touch-target inline-flex items-center font-bold text-accent hover:underline"
+          >
+            {ACC[lang].loginHelp}
+          </Link>
+          <p className="mt-2">{t.inviteOnly}</p>
+        </>
+      }
+    >
       <form onSubmit={submit} className="space-y-4">
         <div>
           <label className="label" htmlFor="email">

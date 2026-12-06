@@ -4,7 +4,10 @@ import { Check, Copy, Link2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Shell } from "@/components/Shell";
-import { api, type AdminUser } from "@/lib/api";
+import { useSearchParams } from "next/navigation";
+import { ACC } from "@/components/account/copy";
+import { api, type AccessLink, type AdminUser } from "@/lib/api";
+import { timeAgo } from "@/lib/i18n";
 
 export default function AdminPage() {
   return (
@@ -56,8 +59,39 @@ function CopyLink({ url }: { url: string }) {
   );
 }
 
+/** A one-time access link with copy, native share and a ready WhatsApp message. */
+function ShareAccess({ link }: { link: AccessLink }) {
+  const { lang } = useApp();
+  const a = ACC[lang];
+  const first = link.display_name.split(" ")[0];
+  const msg = link.first_time ? ACC[link.lang].waFirst(first, link.url) : ACC[link.lang].waReset(first, link.url);
+  const canShare = typeof navigator !== "undefined" && "share" in navigator;
+  return (
+    <div className="space-y-2 rounded-xl border-2 border-line bg-surface-2 p-3">
+      <CopyLink url={link.url} />
+      <div className="flex flex-wrap gap-2">
+        <a
+          className="btn bg-[#25d366] px-3 py-1.5 text-sm text-[#1b1714]"
+          href={`https://wa.me/?text=${encodeURIComponent(msg)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {a.whatsapp}
+        </a>
+        {canShare ? (
+          <button className="btn btn-quiet px-3 py-1.5 text-sm" onClick={() => void navigator.share({ text: msg }).catch(() => {})}>
+            {a.share}
+          </button>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted">{a.validFor(link.valid_hours)}</p>
+    </div>
+  );
+}
+
 function Admin() {
-  const { t, me, handleError } = useApp();
+  const { t, me, lang, handleError } = useApp();
+  const a = ACC[lang];
   const [note, setNote] = useState("");
   const [invite, setInvite] = useState<string | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -65,7 +99,18 @@ function Admin() {
   const [usage, setUsage] = useState<
     { who: string; purpose: string; model: string; calls: number; cost_usd: number }[]
   >([]);
-  const [resetLinks, setResetLinks] = useState<Record<number, string>>({});
+  const [links, setLinks] = useState<Record<number, AccessLink>>({});
+  const [requests, setRequests] = useState<{ id: number; user_id: number; email: string; created_at: string; display_name: string }[]>([]);
+  const focusReq = Number(useSearchParams().get("req")) || null;
+
+  async function sendAccess(userId: number) {
+    try {
+      const link = await api.adminResetLink(userId);
+      setLinks((r) => ({ ...r, [userId]: link }));
+    } catch (err) {
+      handleError(err);
+    }
+  }
 
   const load = useCallback(
     () =>
@@ -82,6 +127,11 @@ function Admin() {
   useEffect(() => {
     document.title = `${t.admin} · Cecil`;
   }, [t]);
+
+  useEffect(() => {
+    if (me?.role !== "owner") return;
+    api.accessRequests().then(setRequests).catch(handleError);
+  }, [me?.role, handleError]);
 
   useEffect(() => {
     if (me?.role !== "owner") return;
@@ -121,6 +171,42 @@ function Admin() {
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
         <h1 className="font-display text-4xl font-black tracking-tight">{t.admin}</h1>
+
+        {requests.length ? (
+          <section className="card space-y-4 border-orange p-5 sm:p-6">
+            <div>
+              <h2 className="font-display text-2xl font-black">{a.requestsTitle}</h2>
+              <p className="text-sm text-muted">{a.requestsSub}</p>
+            </div>
+            <ul className="space-y-3">
+              {requests.map((r) => (
+                <li
+                  key={r.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-line p-3 ${
+                    focusReq === r.id ? "bg-yellow/30" : "bg-surface-2"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold">{r.display_name}</p>
+                    <p className="truncate text-xs text-muted">
+                      {r.email} · {timeAgo(r.created_at, lang)}
+                    </p>
+                  </div>
+                  {links[r.user_id] ? null : (
+                    <button className="btn btn-primary px-3 py-1.5 text-sm" onClick={() => void sendAccess(r.user_id)}>
+                      {a.sendAccess}
+                    </button>
+                  )}
+                  {links[r.user_id] ? (
+                    <div className="w-full">
+                      <ShareAccess link={links[r.user_id]} />
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="card space-y-4 p-5 sm:p-6">
           <h2 className="font-display text-2xl font-black">{t.invites}</h2>
@@ -168,8 +254,20 @@ function Admin() {
               {users.map((u) => (
                 <li key={u.id} className={`grid grid-cols-2 gap-x-4 gap-y-3 py-3.5 sm:items-center ${USER_COLS}`}>
                   <div className="col-span-2 min-w-0 sm:col-span-1">
-                    <p className="truncate font-bold">{u.display_name}</p>
+                    <p className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate font-bold">{u.display_name}</span>
+                      {u.disabled ? (
+                        <span className="chip py-0 text-[0.65rem]">{a.disabledTag}</span>
+                      ) : !u.has_password ? (
+                        <span className="chip border-orange py-0 text-[0.65rem] text-orange">{a.noPassword}</span>
+                      ) : null}
+                      {u.from_v1 && u.has_password ? <span className="chip py-0 text-[0.65rem]">{a.fromV1}</span> : null}
+                      {u.access_request_id ? <span className="h-2.5 w-2.5 rounded-full border border-line bg-red" title={a.requestsTitle} /> : null}
+                    </p>
                     <p className="truncate text-xs text-muted">{u.email}</p>
+                    <p className="text-xs text-muted">
+                      {a.lastActive}: {u.last_active ? timeAgo(u.last_active, lang) : a.never}
+                    </p>
                   </div>
                   <Cell label={t.role}>{u.role}</Cell>
                   <Cell label={t.spent} className="sm:text-right">
@@ -213,23 +311,18 @@ function Admin() {
                     )}
                   </Cell>
                   <div className="col-span-2 sm:col-span-1 sm:justify-self-end">
-                    <button
-                      className="btn btn-quiet px-3 py-1.5 text-xs"
-                      onClick={async () => {
-                        try {
-                          const { url } = await api.adminResetLink(u.id);
-                          setResetLinks((r) => ({ ...r, [u.id]: url }));
-                        } catch (err) {
-                          handleError(err);
-                        }
-                      }}
-                    >
-                      {t.resetLink}
-                    </button>
+                    {u.role === "owner" ? null : (
+                      <button
+                        className={`btn px-3 py-1.5 text-xs ${!u.has_password || u.access_request_id ? "btn-primary" : "btn-quiet"}`}
+                        onClick={() => void sendAccess(u.id)}
+                      >
+                        {a.sendAccess}
+                      </button>
+                    )}
                   </div>
-                  {resetLinks[u.id] ? (
+                  {links[u.id] && !requests.some((r) => r.user_id === u.id) ? (
                     <div className="col-span-full">
-                      <CopyLink url={resetLinks[u.id]} />
+                      <ShareAccess link={links[u.id]} />
                     </div>
                   ) : null}
                 </li>

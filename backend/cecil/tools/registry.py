@@ -91,6 +91,25 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
         }, ["ticker", "horizon_days", "target_pct", "stop_pct"]),
     },
     {
+        "name": "trade_plan",
+        "description": "Register ONE recommendation as a structured plan. Call it once for every "
+                       "pick you recommend (after checking it with trade_odds), with exactly the "
+                       "numbers you give in your answer. Prices in USD. The user gets a card with a "
+                       "'Follow this idea' button (alerts when the target or stop is hit), and "
+                       "Cecil tracks every plan's outcome for its public track record. For a stock "
+                       "you advise against, use action 'avoid' with target 0 and stop 0.",
+        "input_schema": _obj({
+            "ticker": _TICKER,
+            "action": {"type": "string", "enum": ["buy", "avoid"]},
+            "entry": {"type": "number", "description": "Entry price in USD."},
+            "target": {"type": "number", "description": "Target price in USD (0 for avoid)."},
+            "stop": {"type": "number", "description": "Stop-loss price in USD (0 for avoid)."},
+            "horizon_days": {"type": "integer", "description": "Trading days, 2-260."},
+            "conviction": {"type": "string", "enum": ["low", "medium", "high"]},
+            "thesis": {"type": "string", "description": "The idea in one plain sentence, max 160 chars."},
+        }, ["ticker", "action", "entry", "target", "stop", "horizon_days", "conviction", "thesis"]),
+    },
+    {
         "name": "show_chart",
         "description": "Show the user an interactive chart in the chat. Either one ticker's price "
                        "(optionally with labelled horizontal levels such as a buy zone or a "
@@ -140,6 +159,7 @@ def step_label(name: str, args: dict[str, Any], lang: str) -> str:
         "screen_trade_setups": "Buscando las mejores oportunidades en ~100 acciones" if es
         else "Screening ~100 stocks for the best setups",
         "trade_odds": f"Calculando las probabilidades de {t}" if es else f"Calculating the odds for {t}",
+        "trade_plan": f"Armando el plan de {t}" if es else f"Writing the plan for {t}",
         "web_search": "Buscando en la web" if es else "Searching the web",
     }
     return labels.get(name, name)
@@ -195,6 +215,33 @@ _IMPL: dict[str, Callable[..., Any]] = {
 }
 
 
+def _trade_plan(a: dict[str, Any]) -> dict[str, Any]:
+    from cecil import ideas, turnlog
+    from cecil.db import query_one
+
+    action, entry = a["action"], float(a["entry"])
+    target, stop = float(a["target"] or 0), float(a["stop"] or 0)
+    horizon = int(a["horizon_days"])
+    problem = ideas.validate_plan(action, entry, target, stop, horizon)
+    if problem:
+        raise market.DataError(problem)
+    win = None
+    if action == "buy":
+        try:
+            o = odds.trade_odds(a["ticker"], min(horizon, 60), (target / entry - 1) * 100,
+                                (1 - stop / entry) * 100)
+            win = o["odds_last_2y"]["target_before_stop_pct"]
+        except Exception:
+            win = None
+    tid = turnlog.current()
+    turn = query_one("SELECT user_id, conversation_id FROM turns WHERE id = ?", (tid,)) if tid else None
+    return ideas.create_rec(
+        user_id=turn["user_id"] if turn else None,
+        conversation_id=turn["conversation_id"] if turn else None, turn_id=tid,
+        ticker=a["ticker"], action=action, entry=entry, target=target, stop=stop,
+        horizon_days=horizon, conviction=a.get("conviction"), thesis=a.get("thesis"), win_pct=win)
+
+
 def _case_insensitive_name(name: str) -> str:
     for known in _SCHEMAS:
         if known.lower() == name.lower():
@@ -211,6 +258,12 @@ async def run_tool(name: str, args: Any) -> ToolOutcome:
     if problem:
         return ToolOutcome(json.dumps({"INVALID_INPUT": problem}), True)
     try:
+        if name == "trade_plan":
+            plan = await asyncio.to_thread(_trade_plan, args)
+            return ToolOutcome(
+                f"Plan registered as idea #{plan['id']} (shown to the user as a followable card).",
+                ui_events=[{"type": "plan", "plan": plan}],
+            )
         if name == "show_chart":
             spec = await asyncio.to_thread(
                 market.chart_spec, args["ticker"], args["period"], args.get("compare_with"),

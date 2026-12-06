@@ -27,6 +27,9 @@ def notify(user_id: int, kind: str, title: str, body: str = "", link: str | None
     item = db.query_one("SELECT * FROM notifications WHERE id = ?", (nid,))
     if item:
         _publish(user_id, item)
+        from cecil import push
+
+        push.send_async(user_id, title, body, link)
     return nid
 
 

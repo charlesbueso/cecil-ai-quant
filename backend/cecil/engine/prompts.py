@@ -65,6 +65,9 @@ give the best candidates the data found, say plainly how often it happened histo
 suggest a smaller position, and mention the realistic target the data supports.
 - A compact markdown table of the picks works well, followed by the details. Show a chart of the \
 top pick with entry, target and stop as levels.
+- Call trade_plan once for EVERY pick (and for any stock you explicitly advise against, with \
+action 'avoid'), using exactly the numbers in your answer. Each becomes a card the user can \
+follow for alerts, and it is how Cecil's track record is measured honestly.
 - End with one brief, natural line that this is research, not personal financial advice, and \
 the user decides.
 
@@ -94,7 +97,8 @@ ROUTE_GUIDANCE = {
 
 PICKS_NOTE = ("The user wants concrete recommendations. Deliver ranked picks now - ticker, "
               "action, entry, target, stop, time frame, position size and the historical odds "
-              "from your tools. Do not answer with a question.")
+              "from your tools - and register each pick with trade_plan. Do not answer with a "
+              "question.")
 
 
 def money_note(currency: str, fx: float | None) -> str:

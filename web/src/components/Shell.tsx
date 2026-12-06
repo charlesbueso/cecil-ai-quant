@@ -1,6 +1,8 @@
 "use client";
 
-import { BarChart3, Bell, LogOut, Menu, PenLine, Settings, Shield, Trash2, X } from "lucide-react";
+import { BarChart3, Bell, LogOut, Menu, PenLine, Settings, Shield, Target, Trash2, X } from "lucide-react";
+import { IDEAS } from "./ideas/copy";
+import { useIdeas } from "./ideas/useIdeas";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -110,6 +112,8 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   const dark = useDark();
+  const { lang } = useApp();
+  const { stats } = useIdeas();
   const navItem = (href: string, active: boolean) =>
     `flex items-center gap-3 rounded-xl border-2 px-3 py-2 text-[0.95rem] font-semibold transition-colors ${
       active
@@ -176,6 +180,15 @@ function Sidebar({ onClose }: { onClose?: () => void }) {
             {unread > 0 ? <Badge n={unread} /> : null}
           </span>
           {t.inbox}
+        </Link>
+        <Link href="/ideas" className={navItem("/ideas", pathname.startsWith("/ideas"))} data-tour="ideas">
+          <Target size={18} />
+          {IDEAS[lang].nav}
+          {stats?.open ? (
+            <span className="ml-auto rounded-full border-2 border-line bg-yellow px-1.5 text-xs font-black text-[#1b1714] tabular-nums">
+              {stats.open}
+            </span>
+          ) : null}
         </Link>
         <Link href="/settings" className={navItem("/settings", pathname.startsWith("/settings"))}>
           <Settings size={18} />

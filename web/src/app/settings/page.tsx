@@ -5,6 +5,7 @@ import { useApp } from "@/components/AppProvider";
 import { LangToggle } from "@/components/AuthCard";
 import { Shell } from "@/components/Shell";
 import { AccountSecurity } from "@/components/account/AccountSecurity";
+import { AppAndNotifications } from "@/components/account/AppAndNotifications";
 import { ONB } from "@/components/onboarding/copy";
 import { ProfileForm } from "@/components/onboarding/ProfileForm";
 import { api } from "@/lib/api";
@@ -102,6 +103,8 @@ function Settings() {
         </section>
 
         <InvestorProfile />
+
+        <AppAndNotifications />
 
         <AccountSecurity />
 

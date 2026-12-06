@@ -8,6 +8,9 @@ import { useDark } from "@/lib/useDark";
 import { useApp } from "../AppProvider";
 import { Landscape } from "../Landscape";
 import { Logo } from "../Logo";
+import { BellRing, Check } from "lucide-react";
+import { IdeaProgress } from "../ideas/IdeaProgress";
+import { useIdeas } from "../ideas/useIdeas";
 import { useToday } from "./useToday";
 
 const STAMP_COLORS = ["bg-yellow", "bg-pink", "bg-sky"];
@@ -238,8 +241,14 @@ export function Ideas({
   onAsk: (q: string) => void;
   compact?: boolean;
 }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const money = useMoney();
+  const { ideas, follow } = useIdeas();
+  const isFollowed = (tk: string) => ideas.some((i) => i.status === "open" && i.ticker === tk);
+  const followSetup = (s: Setup) =>
+    void follow({ ticker: s.ticker, entry: s.entry, target: s.target, stop: s.stop, horizon_days: days, win_pct: s.win_pct, source: "today" });
+  const followLabel = lang === "es" ? "Seguir" : "Follow";
+  const followingLabel = lang === "es" ? "Siguiendo" : "Following";
   if (compact) {
     return (
       <section>
@@ -306,9 +315,20 @@ export function Ideas({
                   </div>
                 ))}
               </dl>
-              <button className="btn btn-primary w-full text-sm" onClick={() => onAsk(t.planAsk(s.ticker, target, stop))}>
-                {t.seePlan}
-              </button>
+              <div className="grid grid-cols-[1fr_auto] gap-2">
+                <button className="btn btn-primary text-sm" onClick={() => onAsk(t.planAsk(s.ticker, target, stop))}>
+                  {t.seePlan}
+                </button>
+                {isFollowed(s.ticker) ? (
+                  <span className="btn btn-quiet px-3 text-sm" title={followingLabel}>
+                    <Check size={16} />
+                  </span>
+                ) : (
+                  <button className="btn btn-yellow px-3 text-sm" onClick={() => followSetup(s)} aria-label={`${followLabel} ${s.ticker}`}>
+                    <BellRing size={16} /> <span className="hidden @[15rem]:inline">{followLabel}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </article>
         ))}
@@ -407,11 +427,41 @@ function News({ items, onAsk }: { items: Headline[]; onAsk: (q: string) => void 
 }
 
 /** Right-hand market rail shown next to a conversation on very wide screens. */
+function MyIdeasRail() {
+  const { lang } = useApp();
+  const money = useMoney();
+  const { ideas } = useIdeas();
+  const open = ideas.filter((i) => i.status === "open");
+  if (!open.length) return null;
+  return (
+    <section>
+      <SectionTitle small>{lang === "es" ? "Tus ideas" : "Your ideas"}</SectionTitle>
+      <ul className="space-y-2">
+        {open.slice(0, 6).map((i) => (
+          <li key={i.id}>
+            <a href={`/ideas/?id=${i.id}`} className="card block p-2.5 transition-transform hover:-translate-y-0.5">
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-lg font-black">{i.ticker}</span>
+                <span className={`text-sm font-bold tabular-nums ${(i.return_pct ?? 0) >= 0 ? "text-good" : "text-bad"}`}>
+                  {i.return_pct === null ? "-" : `${i.return_pct > 0 ? "+" : ""}${i.return_pct.toFixed(1)}%`}
+                </span>
+              </span>
+              <IdeaProgress idea={i} compact />
+              <span className="block text-xs text-muted tabular-nums">{money.main(i.last_price ?? i.entry)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function MarketRail({ onAsk }: { onAsk: (text: string) => void }) {
   const data = useToday();
   if (!data?.ready) return null;
   return (
     <div className="space-y-6 p-4">
+      <MyIdeasRail />
       <Pulse items={data.pulse} onAsk={onAsk} compact />
       {data.setups?.items.length ? (
         <Ideas

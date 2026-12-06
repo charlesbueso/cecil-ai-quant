@@ -3,7 +3,8 @@
 import { AlertCircle, Check, ChevronDown, Info, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { ChartSpec, Clarify, Lang, Message, Step } from "@/lib/api";
+import type { ChartSpec, Clarify, Idea, Lang, Message, Step } from "@/lib/api";
+import { PlanCard } from "../ideas/PlanCard";
 import { useApp } from "../AppProvider";
 import { Logo } from "../Logo";
 import { AuthImage } from "./AuthImage";
@@ -17,6 +18,7 @@ export interface LiveTurn {
   thinking: string;
   text: string;
   charts: ChartSpec[];
+  plans: Idea[];
   clarify: Clarify | null;
   notices: string[];
   error: string | null;
@@ -30,6 +32,7 @@ export function newLiveTurn(): LiveTurn {
     thinking: "",
     text: "",
     charts: [],
+    plans: [],
     clarify: null,
     notices: [],
     error: null,
@@ -95,6 +98,7 @@ export function AssistantMessage({
   const isLive = !!live;
   const text = live ? live.text : (msg?.text ?? "");
   const charts = live ? live.charts : (msg?.charts ?? []);
+  const plans = live ? live.plans : (msg?.plans ?? []);
   const steps = live ? live.steps : (msg?.steps ?? []);
   const clarify = live ? live.clarify : (msg?.clarify ?? null);
   const routeKey = live ? live.route?.route : msg?.route;
@@ -112,6 +116,14 @@ export function AssistantMessage({
         {charts.map((c, i) => (
           <ChartView key={i} spec={c} />
         ))}
+
+        {plans.length ? (
+          <div className={`grid gap-3 ${plans.length > 1 ? "xl:grid-cols-2" : ""}`}>
+            {plans.map((p) => (
+              <PlanCard key={p.id} plan={p} />
+            ))}
+          </div>
+        ) : null}
 
         {clarify ? (
           <div className="space-y-3">

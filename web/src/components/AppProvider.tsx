@@ -156,6 +156,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
+    // service worker: push notifications (and installability)
+    void import("@/lib/push").then((m) => m.registerSW());
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
     api
       .health()

@@ -17,6 +17,9 @@ export const metadata: Metadata = {
   title: "Cecil",
   description: "Plain-spoken investing research for everyday investors.",
   icons: { icon: "/brand/favicon.ico", apple: "/brand/apple-touch-icon.png" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Cecil", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
   robots: { index: false, follow: false },
 };
 

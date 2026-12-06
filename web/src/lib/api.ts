@@ -89,6 +89,43 @@ export interface ChartSpec {
   levels: { label: string; price: number; tone: "good" | "bad" | "neutral" }[];
 }
 
+export interface Idea {
+  id: number;
+  kind: "rec" | "follow";
+  rec_id: number | null;
+  source: string;
+  ticker: string;
+  action: "buy" | "avoid";
+  entry: number;
+  target: number | null;
+  stop: number | null;
+  horizon_days: number;
+  conviction: "low" | "medium" | "high" | null;
+  thesis: string | null;
+  win_pct: number | null;
+  created_at: string;
+  expires_at: string;
+  status: "open" | "target" | "stop" | "expired" | "closed";
+  closed_at: string | null;
+  close_price: number | null;
+  last_price: number | null;
+  best_price: number | null;
+  worst_price: number | null;
+  return_pct: number | null;
+  spy_return_pct: number | null;
+}
+
+export interface IdeaStats {
+  open: number;
+  closed: number;
+  targets: number;
+  stops: number;
+  expired: number;
+  win_rate_pct: number | null;
+  avg_return_pct: number | null;
+  avg_vs_spy_pct: number | null;
+}
+
 export interface Clarify {
   question: string;
   options: string[];
@@ -101,6 +138,7 @@ export interface Message {
   text: string;
   attachments?: string[];
   charts?: ChartSpec[];
+  plans?: Idea[];
   steps?: Step[];
   route?: string;
   model?: string | null;
@@ -135,6 +173,7 @@ export type TurnEvent =
   | { type: "thinking"; delta: string }
   | { type: "text"; delta: string }
   | { type: "chart"; chart: ChartSpec }
+  | { type: "plan"; plan: Idea }
   | { type: "clarify"; question: string; options: string[] }
   | { type: "notice"; message: string }
   | { type: "error"; message: string }
@@ -469,6 +508,23 @@ export const api = {
   },
 
   today: () => json<Today>("/api/today"),
+  ideas: () => json<{ ideas: Idea[]; stats: IdeaStats; followed_rec_ids: number[] }>("/api/ideas"),
+  followIdea: (data: {
+    rec_id?: number;
+    ticker?: string;
+    entry?: number;
+    target?: number;
+    stop?: number;
+    horizon_days?: number;
+    win_pct?: number | null;
+    source?: "today" | "chat" | "manual";
+  }) => json<Idea>("/api/ideas/follow", { method: "POST", body: body(data) }),
+  unfollowIdea: (id: number) => json<{ status: string }>(`/api/ideas/${id}`, { method: "DELETE" }),
+  trackRecord: () =>
+    json<{
+      stats: IdeaStats;
+      recent: { ticker: string; status: string; return_pct: number | null; spy_return_pct: number | null; created_at: string; closed_at: string | null; win_pct: number | null; horizon_days: number }[];
+    }>("/api/track-record"),
 
   notifications: (before?: number) =>
     json<{ items: Notification[]; unread: number }>(

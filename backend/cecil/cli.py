@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     bk.add_argument("--keep-weekly", type=int, default=4)
 
     sub.add_parser("backfill-turns", help="attach pre-analytics usage rows to turns")
+    sub.add_parser("vapid-keys", help="create Web Push keys in $CECIL_DATA_DIR/.env")
 
     im = sub.add_parser("import-v1", help="import users/conversations exported from Cecil v1")
     im.add_argument("file", type=Path)
@@ -93,6 +94,13 @@ def main(argv: list[str] | None = None) -> int:
             print("No such user.", file=sys.stderr)
             return 1
         print(web_link("reset", auth.create_reset(u["id"], owner["id"] if owner else u["id"])))
+        return 0
+
+    if args.cmd == "vapid-keys":
+        from cecil import push
+
+        public = push.write_keys_to_env(s.cecil_data_dir / ".env")
+        print(f"VAPID keys are in {s.cecil_data_dir / '.env'} (public key {public[:12]}...).")
         return 0
 
     if args.cmd == "backfill-turns":

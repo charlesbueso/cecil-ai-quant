@@ -86,6 +86,7 @@ class Attachment:
 class TurnState:
     steps: list[dict[str, Any]] = field(default_factory=list)
     charts: list[dict[str, Any]] = field(default_factory=list)
+    plans: list[dict[str, Any]] = field(default_factory=list)
     text: list[str] = field(default_factory=list)
     cost: float = 0.0
     assistant_ids: list[int] = field(default_factory=list)  # messages saved during this turn
@@ -215,6 +216,7 @@ async def _run_turn(*, turn: turnlog.Turn, user: dict[str, Any], conversation_id
         conversation_id = create_conversation(user["id"], lang)
         db.execute("UPDATE conversations SET title = ? WHERE id = ?",
                    (decision.title[:80] or text[:60], conversation_id))
+        turn.update(conversation_id=conversation_id)
     assert conversation_id is not None
 
     # User message (stored with image placeholders, replayed as base64)
@@ -319,7 +321,8 @@ def _finalize_display(message_id: int, final_text: str, state: TurnState, route:
     Only the display column changes; api_content (what is replayed) is never edited.
     """
     db.execute("UPDATE messages SET display = ? WHERE id = ?", (db.dumps({
-        "text": final_text, "charts": state.charts, "steps": state.steps, "route": route,
+        "text": final_text, "charts": state.charts, "plans": state.plans, "steps": state.steps,
+        "route": route,
         "model": model, "cost_usd": round(state.cost, 5)}), message_id))
     return message_id
 
@@ -446,6 +449,8 @@ async def _answer_loop(*, user: dict[str, Any], conversation_id: int, model: str
             for ui in outcome.ui_events:
                 if ui["type"] == "chart":
                     state.charts.append(ui["chart"])
+                elif ui["type"] == "plan":
+                    state.plans.append(ui["plan"])
                 yield ui
             block: dict[str, Any] = {"type": "tool_result", "tool_use_id": tu.id,
                                      "content": outcome.content}

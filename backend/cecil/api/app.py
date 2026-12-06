@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -16,7 +17,18 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from cecil import __version__, analytics, auth, budget, db, notifications, profile, today
+from cecil import (
+    __version__,
+    analytics,
+    auth,
+    budget,
+    db,
+    ideas,
+    notifications,
+    profile,
+    push,
+    today,
+)
 from cecil.api import media
 from cecil.api.deps import bearer_token, client_key, current_user, owner_user
 from cecil.config import get_settings, web_link
@@ -402,6 +414,96 @@ async def transcribe(file: UploadFile = File(...), lang: str | None = Form(None)
     except media.MediaError as exc:
         raise _bad(exc) from exc
     return {"text": text}
+
+
+# ── Ideas ────────────────────────────────────────────────────────────
+
+
+class FollowBody(BaseModel):
+    rec_id: int | None = None
+    ticker: str | None = Field(default=None, max_length=15)
+    entry: float | None = None
+    target: float | None = None
+    stop: float | None = None
+    horizon_days: int = Field(default=10, ge=2, le=260)
+    win_pct: float | None = None
+    source: Literal["today", "chat", "manual"] = "today"
+
+
+@app.get("/api/ideas")
+def list_ideas(user: dict = Depends(current_user)) -> dict[str, Any]:
+    return ideas.for_user(user["id"])
+
+
+@app.post("/api/ideas/follow")
+def follow_idea(body: FollowBody, user: dict = Depends(current_user)) -> dict[str, Any]:
+    try:
+        idea = ideas.follow(user["id"], rec_id=body.rec_id, ticker=body.ticker, entry=body.entry,
+                            target=body.target, stop=body.stop, horizon_days=body.horizon_days,
+                            win_pct=body.win_pct, source=body.source)
+    except Exception as exc:  # DataError / bad ticker
+        raise _bad(exc) from exc
+    # price it right away instead of waiting for the 10-minute refresh
+    threading.Thread(target=ideas.monitor, name="ideas-now", daemon=True).start()
+    return idea
+
+
+@app.delete("/api/ideas/{idea_id}")
+def unfollow_idea(idea_id: int, user: dict = Depends(current_user)) -> dict[str, str]:
+    try:
+        ideas.unfollow(user["id"], idea_id)
+    except Exception as exc:
+        raise _bad(exc, 404) from exc
+    return {"status": "ok"}
+
+
+@app.get("/api/track-record")
+def get_track_record(user: dict = Depends(current_user)) -> dict[str, Any]:
+    return ideas.track_record()
+
+
+# ── Web Push ─────────────────────────────────────────────────────────
+
+
+class PushSub(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: dict[str, str] = Field(default_factory=dict)
+
+
+class PushUnsub(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+@app.get("/api/push/key")
+def push_key(user: dict = Depends(current_user)) -> dict[str, Any]:
+    s = get_settings()
+    return {"public_key": s.vapid_public_key or None, "devices": push.count(user["id"])}
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe(body: PushSub, request: Request,
+                   user: dict = Depends(current_user)) -> dict[str, Any]:
+    try:
+        push.subscribe(user["id"], body.model_dump(), request.headers.get("user-agent", ""))
+    except ValueError as exc:
+        raise _bad(exc) from exc
+    return {"devices": push.count(user["id"])}
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe(body: PushUnsub, user: dict = Depends(current_user)) -> dict[str, Any]:
+    push.unsubscribe(user["id"], body.endpoint)
+    return {"devices": push.count(user["id"])}
+
+
+@app.post("/api/push/test")
+def push_test(user: dict = Depends(current_user)) -> dict[str, str]:
+    es = (user.get("lang") or "es") == "es"
+    notifications.notify(user["id"], "system",
+                         "🔔 Notificaciones activadas" if es else "🔔 Notifications are on",
+                         "Así te aviso cuando tus ideas se muevan." if es
+                         else "This is how I'll tell you when your ideas move.", "/ideas/")
+    return {"status": "ok"}
 
 
 # ── Today ────────────────────────────────────────────────────────────

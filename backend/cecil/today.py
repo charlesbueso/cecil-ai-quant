@@ -165,6 +165,18 @@ def _loop() -> None:
             _refresh_fast()
         except Exception:
             log.exception("today: fast refresh failed")
+        try:
+            from cecil import ideas
+
+            ideas.monitor()
+        except Exception:
+            log.exception("ideas: monitor failed")
+        try:
+            from cecil import brief
+
+            brief.maybe_send()
+        except Exception:
+            log.exception("brief: failed")
         if time.monotonic() - last_setups > 6 * 3600 or _state["setups"] is None:
             try:
                 _refresh_setups()

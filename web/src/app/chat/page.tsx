@@ -286,7 +286,10 @@ function Chat({ convId }: { convId: number | null }) {
 
       <div className="mx-auto w-full max-w-3xl shrink-0 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] xl:max-w-4xl min-[1900px]:max-w-5xl">
         <Composer busy={busy} onSend={(p) => void send(p)} autoFocus />
-        <p className="mt-2 text-center text-xs text-muted [@media(max-height:500px)]:hidden">{t.disclaimer}</p>
+        <p className="mt-1 truncate text-center text-[0.6875rem] leading-tight text-muted sm:mt-2 sm:text-xs [@media(max-height:500px)]:hidden">
+          <span className="sm:hidden">{t.disclaimerShort}</span>
+          <span className="hidden sm:inline">{t.disclaimer}</span>
+        </p>
       </div>
     </div>
     {/* Market rail beside a conversation on very wide screens (traders' monitors) */}

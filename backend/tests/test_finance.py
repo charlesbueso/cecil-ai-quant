@@ -485,3 +485,98 @@ def test_acuses_upload_and_summary(make_user, monkeypatch):
     assert s["totals"]["isr_provisional_paid"] == 150 and s["totals"]["iva_paid_to_sat"] == 320
     over = finance.tool_query(uid, {"view": "overview", "year": 2025})
     assert over["tax_returns_filed"] and "2025-07" in over["months_without_a_return_acuse"]
+
+
+# ── JStock journal, reconciled against Fidelity ──────────────────────
+
+JST_HEAD_SELL = (
+    '"Code","Symbol","Purchase Date","Date","Units","Selling Price","Purchase Price","Selling Value",'
+    '"Purchase Value","Purchase Broker","Purchase Clearing Fee","Purchase Stamp Duty","Gain/Loss Price",'
+    '"Gain/Loss Value","Gain/Loss %","Broker","Clearing Fee","Stamp Duty","Net Selling Value",'
+    '"Net Gain/Loss Value","Net Gain/Loss %","Comment"\n'
+)
+JST_HEAD_BUY = (
+    '"Code","Symbol","Date","Units","Purchase Price","Current Price","Purchase Value","Current Value",'
+    '"Gain/Loss Price","Gain/Loss Value","Gain/Loss %","Broker","Clearing Fee","Stamp Duty",'
+    '"Net Purchase Value","Net Gain/Loss Value","Net Gain/Loss %","Comment"\n'
+)
+
+
+def jsell(code, bought, sold, units, buy_px, sell_px):
+    cost, value = units * buy_px, units * sell_px
+    cells = [code, code, bought, sold, units, sell_px, buy_px, value, cost, 0, 0, 0, sell_px - buy_px]
+    cells += [value - cost, 0, 0, 0, 0, value, value - cost, 0, ""]
+    return ",".join(f'"{c}"' for c in cells) + "\n"
+
+
+def jbuy(code, bought, units, px):
+    cells = [
+        code,
+        code,
+        bought,
+        units,
+        px,
+        px,
+        units * px,
+        units * px,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        units * px,
+        0,
+        0,
+        "",
+    ]
+    return ",".join(f'"{c}"' for c in cells) + "\n"
+
+
+def jstock_backup():
+    raw = zip_of(
+        {
+            "UnitedState/portfolios/My Portfolio/sellportfolio.csv": JST_HEAD_SELL
+            + jsell("NVDA", "Oct 20, 2020", "Nov 5, 2020", 1, 548.3, 564.0)  # earlier broker
+            + jsell("VOO", "Mar 4, 2025", "Mar 20, 2025", 2, 500.0, 520.0)  # Fidelity has it
+            + jsell("ABC", "Jan 2, 2025", "Jun 1, 2025", 10, 10.0, 12.0),  # Fidelity doesn't
+            "UnitedState/portfolios/My Portfolio/buyportfolio.csv": JST_HEAD_BUY
+            + jbuy("FVRR", "Oct 20, 2020", 6, 178.35),
+            "UnitedState/portfolios/Legacy Corp/buyportfolio.csv": JST_HEAD_BUY
+            + jbuy("TSLA", "Sep 9, 2021", 33, 754.86),
+        }
+    )
+    return zip_of({"backup-raw.zip": raw, "backup-info.json": b'{"versionId":1107}'})
+
+
+FIDELITY_SALES = FIDELITY_CSV.replace(
+    "03/28/2025,DIVIDEND",
+    "03/20/2025,YOU SOLD VANGUARD S&P 500 ETF (VOO) (Cash),VOO,VANGUARD S&P 500 ETF,Cash,-2,520,,,,1040,03/21/2025\n"
+    "07/01/2025,YOU SOLD XYZ CORP (XYZ) (Cash),XYZ,XYZ CORP,Cash,-5,30,,,,150,07/02/2025\n"
+    "03/28/2025,DIVIDEND",
+    1,
+)
+
+
+def test_jstock_lots_are_reconciled_with_fidelity(make_user):
+    uid = make_user("owner2@test.io", "owner-password-1", "Carlos", role="owner")
+    finance._set(uid, "jstock_ignore", '["Legacy Corp"]')
+    run(finance.add_file(uid, "Accounts_History.csv", FIDELITY_SALES.encode()))
+    doc = run(finance.add_file(uid, "jstock_backup.zip", jstock_backup()))
+    assert doc["kind"] == "jstock" and doc["entries"] == 4 and "Legacy Corp" in doc["note"]
+    assert not finance._rows(uid, "AND ticker = 'TSLA'")  # not the owner's portfolio
+
+    r25 = finance.summary(uid, 2025)
+    status = {lot["ticker"]: lot["status"] for lot in r25["realized"]["lots"]}
+    assert status == {"VOO": "confirmed", "ABC": "not_in_fidelity"}
+    assert r25["totals"]["realized_gain_usd"] == 40 and r25["totals"]["realized_unconfirmed_usd"] == 20
+    assert [s["ticker"] for s in r25["realized"]["sales_without_cost"]] == ["XYZ"]
+    assert r25["totals"]["fidelity_sales_without_cost_usd"] == 150
+    r20 = finance.summary(uid, 2020)
+    assert (
+        r20["realized"]["lots"][0]["status"] == "before_fidelity"
+        and r20["totals"]["realized_gain_usd"] == 15.7
+    )
+
+    again = run(finance.add_file(uid, "jstock_backup (1).zip", jstock_backup() + b""))
+    assert again.get("duplicate") or again["entries"] == 0  # same backup twice adds nothing

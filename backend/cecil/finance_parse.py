@@ -397,6 +397,96 @@ def read_fidelity(text: str) -> list[Row] | None:
     return rows
 
 
+# ── JStock backups (the owner's own trade journal) ───────────────────
+
+JSTOCK_FILE = re.compile(r"(?:^|/)([^/]+)/portfolios/([^/]+)/(buy|sell)portfolio\.csv$", re.I)
+
+
+def _jdate(v: str) -> str:
+    return datetime.strptime(v.strip(), "%b %d, %Y").date().isoformat()
+
+
+def read_jstock(files: list[tuple[str, bytes]], ignore: set[str]) -> tuple[list[Row], list[str]]:
+    """Closed lots (sellportfolio) and open lots (buyportfolio) from a JStock backup.
+
+    A journal, not a statement: a closed lot's amount is its realized gain in USD (cash flows come from
+    the broker's own history), and an open lot's amount is 0 with its cost in meta."""
+    keyed: list[tuple[str, Row]] = []
+    skipped: Counter[str] = Counter()
+    for path, data in files:
+        m = JSTOCK_FILE.search(path)
+        if not m:
+            continue
+        country, portfolio, side = m.group(1), m.group(2), m.group(3).lower()
+        if portfolio in ignore or country.lower() != "unitedstate":
+            skipped[portfolio] += 1
+            continue
+        for r in csv.DictReader(io.StringIO(data.decode("utf-8-sig", errors="replace"))):
+            try:
+                code, units = r["Code"].strip(), _f(r["Units"])
+                if side == "sell":
+                    buy_d, sell_d = _jdate(r["Purchase Date"]), _jdate(r["Date"])
+                    cost = _f(r["Purchase Value"])
+                    proceeds = _f(r.get("Net Selling Value") or r["Selling Value"])
+                    gain = _f(r.get("Net Gain/Loss Value") or r["Gain/Loss Value"])
+                    days = (datetime.fromisoformat(sell_d) - datetime.fromisoformat(buy_d)).days
+                    row = Row(
+                        uid="",
+                        source="jstock",
+                        date=sell_d,
+                        kind="lot_closed",
+                        amount=round(gain, 2),
+                        currency="USD",
+                        account=f"JStock {portfolio}",
+                        counterparty=(r.get("Symbol") or code).strip(),
+                        description=f"{units:g} {code}: compra {buy_d} @ {_f(r['Purchase Price']):g} → "
+                        f"venta @ {_f(r['Selling Price']):g}",
+                        ticker=code,
+                        quantity=units,
+                        meta={
+                            "buy_date": buy_d,
+                            "buy_price": _f(r["Purchase Price"]),
+                            "sell_price": _f(r["Selling Price"]),
+                            "cost": round(cost, 2),
+                            "proceeds": round(proceeds, 2),
+                            "holding_days": days,
+                            "portfolio": portfolio,
+                        },
+                    )
+                else:
+                    buy_d = _jdate(r["Date"])
+                    row = Row(
+                        uid="",
+                        source="jstock",
+                        date=buy_d,
+                        kind="lot_open",
+                        amount=0.0,
+                        currency="USD",
+                        account=f"JStock {portfolio}",
+                        counterparty=(r.get("Symbol") or code).strip(),
+                        description=f"{units:g} {code} compradas @ {_f(r['Purchase Price']):g} "
+                        "(abierta en JStock)",
+                        ticker=code,
+                        quantity=units,
+                        meta={
+                            "buy_price": _f(r["Purchase Price"]),
+                            "cost": round(_f(r.get("Net Purchase Value") or r["Purchase Value"]), 2),
+                            "portfolio": portfolio,
+                        },
+                    )
+            except (KeyError, ValueError):
+                continue
+            keyed.append(("|".join([side, portfolio, *(str(v) for v in r.values())]), row))
+    for uid, (_, row) in zip(_occurrence_uids("jst", [k for k, _ in keyed]), keyed, strict=True):
+        row.uid = uid
+    rows = [row for _, row in keyed]
+    closed = sum(1 for r in rows if r.kind == "lot_closed")
+    notes = [f"{closed} lotes cerrados y {len(rows) - closed} abiertos de JStock"]
+    if skipped:
+        notes.append("Ignoré: " + ", ".join(sorted(skipped)))
+    return rows, notes
+
+
 # ── SAT tax-return receipts (acuses de declaración) ──────────────────
 
 MESES = {

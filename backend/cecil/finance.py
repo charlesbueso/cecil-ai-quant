@@ -174,7 +174,7 @@ def _unzip(data: bytes) -> list[tuple[str, bytes]]:
             blob = fh.read(ZIP_MAX_MEMBER_BYTES + 1)  # never trust the declared size alone
         if len(blob) > ZIP_MAX_MEMBER_BYTES:
             raise FinanceError(f"{name} pesa demasiado dentro del ZIP.")
-        out.append((name, blob))
+        out.append((i.filename, blob))  # full path: JStock names portfolios by folder
     return out
 
 
@@ -258,6 +258,13 @@ async def _rows_for(uid: int, filename: str, data: bytes) -> tuple[str, list[fp.
                 for m, mb in await asyncio.to_thread(_unzip, b)
                 if not m.lower().endswith(".zip")
             ]
+        jst = [(n, b) for n, b in blobs if fp.JSTOCK_FILE.search(n)]
+        if jst:
+            ignore = set(json.loads(_setting(uid, "jstock_ignore") or "[]"))
+            rows, notes = fp.read_jstock(jst, ignore)
+            if not rows:
+                raise FinanceError("El respaldo de JStock no trae compras ni ventas.")
+            return "jstock", rows, notes
         xmls = [(n, b) for n, b in blobs if n.lower().endswith(".xml")]
         csvs = [(n, b) for n, b in blobs if n.lower().endswith(".csv")]
         rows, problems = await asyncio.to_thread(_cfdi_rows, uid, xmls)
@@ -442,6 +449,10 @@ def summary(user_id: int, year: int | None = None) -> dict[str, Any]:
             cur = "" if r["currency"] == "MXN" else f"_{r['currency'].lower()}"
             m[key + cur] += abs(r["amount"])
             t[key + cur] += abs(r["amount"])
+    realized = _realized(user_id, year)
+    for k in ("realized_gain_usd", "realized_unconfirmed_usd", "fidelity_sales_without_cost_usd"):
+        if realized[k]:
+            t[k] = realized[k]
     decl, missing = _declarations(returns, year)
     for d in decl:
         if d["period"] == "anual":
@@ -459,11 +470,74 @@ def summary(user_id: int, year: int | None = None) -> dict[str, Any]:
         "rfc": _setting(user_id, "rfc"),
         "returns": decl,
         "returns_missing": missing,
+        "realized": {"lots": realized["lots"], "sales_without_cost": realized["sales_without_cost"]},
         "totals": {k: round(v, 2) for k, v in t.items()},
         "months": [{"month": k, **{kk: round(vv, 2) for kk, vv in v.items()}} for k, v in months.items()],
         "coverage": coverage(user_id),
         "facts": facts(user_id),
         "entries": len(rows),
+    }
+
+
+def _realized(user_id: int, year: int) -> dict[str, Any]:
+    """Realized gains for a year from the JStock journal, checked against Fidelity (the source of truth).
+
+    A lot sold while Fidelity has history counts only if Fidelity shows that sale (same ticker, within
+    5 days, price within 2%); JStock then just supplies its cost. Lots sold before Fidelity's history
+    starts (the earlier broker) count as they are. Fidelity sales with no lot have no known cost."""
+    lots = _rows(user_id, "AND source = 'jstock' AND kind = 'lot_closed'")
+    sells = _rows(user_id, "AND source = 'fidelity' AND kind = 'sell'")
+    first = db.query_one(
+        "SELECT MIN(date) d FROM fin_entries WHERE user_id = ? AND source = 'fidelity'", (user_id,)
+    )
+    fid_start = first["d"] if first else None
+
+    def same_sale(lot: dict[str, Any], sale: dict[str, Any]) -> bool:
+        if sale["ticker"] and lot["ticker"] and sale["ticker"].upper() != lot["ticker"].upper():
+            return False
+        days = abs((date.fromisoformat(sale["date"]) - date.fromisoformat(lot["date"])).days)
+        a, b = sale["meta"].get("price") or 0.0, lot["meta"].get("sell_price") or 0.0
+        return days <= 5 and a > 0 and b > 0 and abs(a - b) <= 0.02 * max(a, b)
+
+    matched: set[int] = set()
+    out: list[dict[str, Any]] = []
+    tot = {"realized_gain_usd": 0.0, "realized_unconfirmed_usd": 0.0}
+    for lot in lots:
+        hits = [s for s in sells if same_sale(lot, s)]
+        matched.update(s["id"] for s in hits)
+        if not lot["date"].startswith(str(year)):
+            continue
+        if not fid_start or lot["date"] < fid_start:
+            status = "before_fidelity"
+        else:
+            status = "confirmed" if hits else "not_in_fidelity"
+        tot["realized_gain_usd" if status != "not_in_fidelity" else "realized_unconfirmed_usd"] += lot[
+            "amount"
+        ]
+        m = lot["meta"]
+        out.append(
+            {
+                "sold": lot["date"],
+                "ticker": lot["ticker"],
+                "units": lot["quantity"],
+                "bought": m.get("buy_date"),
+                "cost": m.get("cost"),
+                "proceeds": m.get("proceeds"),
+                "gain": lot["amount"],
+                "status": status,
+            }
+        )
+    orphans = [
+        {"date": s["date"], "ticker": s["ticker"], "units": -(s["quantity"] or 0), "proceeds": s["amount"]}
+        for s in sells
+        if s["id"] not in matched and s["date"].startswith(str(year))
+    ]
+    return {
+        "lots": out,
+        "sales_without_cost": orphans,
+        "realized_gain_usd": round(tot["realized_gain_usd"], 2),
+        "realized_unconfirmed_usd": round(tot["realized_unconfirmed_usd"], 2),
+        "fidelity_sales_without_cost_usd": round(sum(o["proceeds"] for o in orphans), 2),
     }
 
 
@@ -586,6 +660,7 @@ def tool_query(user_id: int, a: dict[str, Any]) -> dict[str, Any]:
             "coverage": s["coverage"],
             "commitments": s["facts"],
             "tax_returns_filed": s["returns"],
+            "realized_gains_usd": s["realized"],
             "months_without_a_return_acuse": s["returns_missing"],
         }
     where, params = _filters(
@@ -651,7 +726,10 @@ TOOL: dict[str, Any] = {
         "(+ in, - out). view 'overview' = a year's totals by month, taxes withheld, returns filed "
         "(ISR/IVA paid or in their favor, months missing), coverage and commitments; view 'query' = "
         "filter rows and group them. Fidelity kinds acat_in and corporate_action carry a market value, "
-        "not cash. Use it for any question about the "
+        "not cash. Source jstock is the owner's own trade journal (cost per lot, history from the earlier "
+        "broker): a lot_closed amount is its realized gain in USD. Fidelity is the source of truth; the "
+        "overview's realized_gains_usd already reconciles both (status confirmed / before_fidelity / "
+        "not_in_fidelity, plus Fidelity sales with no known cost). Use it for any question about the "
         "owner's own income, spending, taxes, savings or how much they can invest."
     ),
     "input_schema": {
@@ -661,14 +739,14 @@ TOOL: dict[str, Any] = {
         "properties": {
             "view": {"type": "string", "enum": ["overview", "query"]},
             "year": {"type": "integer", "description": "For overview; 0 = the latest year with data."},
-            "source": {"type": "string", "enum": ["any", "sat", "bank", "fidelity"]},
+            "source": {"type": "string", "enum": ["any", "sat", "bank", "fidelity", "jstock"]},
             "kind": {
                 "type": "string",
                 "description": "Row kind or 'any': payroll, invoice_issued, "
                 "invoice_received, credit_note_issued, credit_note_received, payment_issued, "
                 "payment_received, buy, sell, dividend, interest, deposit, withdrawal, fee, tax, "
                 "transfer_in, transfer_out, card_purchase, loan_payment, tax_return, acat_in, "
-                "corporate_action, cash_in_lieu, reinvest, other.",
+                "corporate_action, cash_in_lieu, reinvest, lot_closed, lot_open, other.",
             },
             "date_from": {"type": "string", "description": "YYYY-MM-DD or empty."},
             "date_to": {"type": "string", "description": "YYYY-MM-DD or empty."},

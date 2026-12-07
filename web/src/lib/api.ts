@@ -1,7 +1,10 @@
 // Thin client for the Cecil API (FastAPI on the Pi / localhost).
 // Auth is a bearer token kept in localStorage; there are no cookies.
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(
+  /\/$/,
+  "",
+);
 
 const TOKEN_KEY = "cecil.token";
 
@@ -163,7 +166,7 @@ export interface Alert {
 export interface FinDoc {
   id: number;
   filename: string;
-  kind: "sat" | "fidelity" | "statement" | "acuse" | "unknown";
+  kind: "sat" | "fidelity" | "statement" | "acuse" | "jstock" | "unknown";
   size: number;
   status: "processing" | "done" | "error";
   entries: number;
@@ -191,11 +194,36 @@ export interface FinSummary {
   rfc: string | null;
   totals: Record<string, number>;
   months: ({ month: string } & Record<string, number>)[];
-  coverage: { source: string; account: string | null; currency: string; n: number; first: string; last: string }[];
+  coverage: {
+    source: string;
+    account: string | null;
+    currency: string;
+    n: number;
+    first: string;
+    last: string;
+  }[];
   facts: FinFact[];
   entries: number;
   returns: FinReturn[];
   returns_missing: string[];
+  realized: {
+    lots: {
+      sold: string;
+      ticker: string;
+      units: number;
+      bought: string;
+      cost: number;
+      proceeds: number;
+      gain: number;
+      status: "confirmed" | "before_fidelity" | "not_in_fidelity";
+    }[];
+    sales_without_cost: {
+      date: string;
+      ticker: string | null;
+      units: number;
+      proceeds: number;
+    }[];
+  };
 }
 
 export interface FinReturn {
@@ -269,8 +297,20 @@ export interface Notification {
 }
 
 export type TurnEvent =
-  | { type: "step"; id: string; label: string; status: Step["status"]; ms?: number }
-  | { type: "route"; route: string; label: string; eta_s: number; model: string | null }
+  | {
+      type: "step";
+      id: string;
+      label: string;
+      status: Step["status"];
+      ms?: number;
+    }
+  | {
+      type: "route";
+      route: string;
+      label: string;
+      eta_s: number;
+      model: string | null;
+    }
   | { type: "thinking"; delta: string }
   | { type: "text"; delta: string }
   | { type: "chart"; chart: ChartSpec }
@@ -331,13 +371,24 @@ export interface Today {
   pulse: PulseItem[];
   movers: { up: Mover[]; down: Mover[] };
   news: Headline[];
-  setups: { horizon_days: number; target_pct: number; stop_pct: number; items: Setup[] } | null;
+  setups: {
+    horizon_days: number;
+    target_pct: number;
+    stop_pct: number;
+    items: Setup[];
+  } | null;
   tip: string;
   fx_usdmxn: number | null;
 }
 
 export type CostParts = Record<
-  "output" | "cache_write" | "cache_read" | "input" | "search" | "other" | "thinking",
+  | "output"
+  | "cache_write"
+  | "cache_read"
+  | "input"
+  | "search"
+  | "other"
+  | "thinking",
   number
 > & { cache_savings?: number };
 
@@ -368,15 +419,38 @@ export interface Analytics {
     cache_savings_usd: number;
     month_to_date_usd: number;
     projected_month_usd: number;
-    tokens: Record<"input_tokens" | "output_tokens" | "cache_write_tokens" | "cache_read_tokens", number>;
+    tokens: Record<
+      | "input_tokens"
+      | "output_tokens"
+      | "cache_write_tokens"
+      | "cache_read_tokens",
+      number
+    >;
     avg_context_tokens: number;
     max_context_tokens: number;
   };
   cost_parts: CostParts;
   status: Record<string, number>;
-  by_purpose: { purpose: string; calls: number; cost_usd: number; output_tokens: number }[];
-  by_model: { model: string; calls: number; cost_usd: number; output_tokens: number }[];
-  by_route: { route: string; turns: number; cost_usd: number; avg_cost_usd: number; avg_seconds: number; avg_rounds: number }[];
+  by_purpose: {
+    purpose: string;
+    calls: number;
+    cost_usd: number;
+    output_tokens: number;
+  }[];
+  by_model: {
+    model: string;
+    calls: number;
+    cost_usd: number;
+    output_tokens: number;
+  }[];
+  by_route: {
+    route: string;
+    turns: number;
+    cost_usd: number;
+    avg_cost_usd: number;
+    avg_seconds: number;
+    avg_rounds: number;
+  }[];
   by_user: {
     user_id: number | null;
     who: string;
@@ -389,15 +463,38 @@ export interface Analytics {
     last_active: string | null;
     share_pct: number;
   }[];
-  daily: { date: string; by_user: Record<string, number>; cost_usd: number; answers: number }[];
-  tools: { tool: string; calls: number; turns: number; avg_turn_cost_usd: number }[];
+  daily: {
+    date: string;
+    by_user: Record<string, number>;
+    cost_usd: number;
+    answers: number;
+  }[];
+  tools: {
+    tool: string;
+    calls: number;
+    turns: number;
+    avg_turn_cost_usd: number;
+  }[];
   costliest: AnalyticsTurn[];
   insights: string[];
 }
 
 export interface AnalyticsUser {
-  user: { id: number; display_name: string; email: string; role: string } | null;
-  conversations: { id: number; title: string | null; updated_at: string; turns: number; answers: number; cost_usd: number; avg_ms: number }[];
+  user: {
+    id: number;
+    display_name: string;
+    email: string;
+    role: string;
+  } | null;
+  conversations: {
+    id: number;
+    title: string | null;
+    updated_at: string;
+    turns: number;
+    answers: number;
+    cost_usd: number;
+    avg_ms: number;
+  }[];
   cost_parts: CostParts;
   cost_usd: number;
 }
@@ -431,8 +528,22 @@ export interface AnalyticsPlan {
 }
 
 export interface AnalyticsConversation {
-  conversation: { id: number; title: string | null; user_id: number; who: string } | null;
-  turns: (AnalyticsTurn & { tools: string[]; question: string; answer: string; plans: AnalyticsPlan[]; calls: AnalyticsCall[]; cost_parts: CostParts; answer_chars: number; question_chars: number })[];
+  conversation: {
+    id: number;
+    title: string | null;
+    user_id: number;
+    who: string;
+  } | null;
+  turns: (AnalyticsTurn & {
+    tools: string[];
+    question: string;
+    answer: string;
+    plans: AnalyticsPlan[];
+    calls: AnalyticsCall[];
+    cost_parts: CostParts;
+    answer_chars: number;
+    question_chars: number;
+  })[];
   cost_usd: number;
 }
 
@@ -463,11 +574,19 @@ export function onAuthFailure(fn: Listener) {
   };
 }
 
-async function raw(path: string, init: RequestInit = {}, auth = true): Promise<Response> {
+async function raw(
+  path: string,
+  init: RequestInit = {},
+  auth = true,
+): Promise<Response> {
   const headers = new Headers(init.headers);
   const token = getToken();
   if (auth && token) headers.set("Authorization", `Bearer ${token}`);
-  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+  if (
+    init.body &&
+    !(init.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
   let res: Response;
@@ -482,17 +601,23 @@ async function raw(path: string, init: RequestInit = {}, auth = true): Promise<R
     try {
       const body = await res.json();
       if (typeof body?.detail === "string") detail = body.detail;
-      else if (Array.isArray(body?.detail)) detail = body.detail[0]?.msg ?? detail;
+      else if (Array.isArray(body?.detail))
+        detail = body.detail[0]?.msg ?? detail;
     } catch {
       /* not JSON */
     }
-    if (res.status === 401 && auth && token) authListeners.forEach((fn) => fn(401));
+    if (res.status === 401 && auth && token)
+      authListeners.forEach((fn) => fn(401));
     throw new ApiError(res.status, detail);
   }
   return res;
 }
 
-async function json<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+async function json<T>(
+  path: string,
+  init: RequestInit = {},
+  auth = true,
+): Promise<T> {
   const res = await raw(path, init, auth);
   return (await res.json()) as T;
 }
@@ -501,7 +626,10 @@ const body = (data: unknown) => JSON.stringify(data);
 
 // ── Server-Sent Events over fetch (EventSource can't POST or send headers) ──
 
-export async function* readSSE<T>(res: Response, signal?: AbortSignal): AsyncGenerator<T> {
+export async function* readSSE<T>(
+  res: Response,
+  signal?: AbortSignal,
+): AsyncGenerator<T> {
   if (!res.body) return;
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -537,7 +665,12 @@ export async function* readSSE<T>(res: Response, signal?: AbortSignal): AsyncGen
 // ── Endpoints ────────────────────────────────────────────────────────
 
 export const api = {
-  health: () => json<{ status: string; version: string; time: string }>("/api/health", {}, false),
+  health: () =>
+    json<{ status: string; version: string; time: string }>(
+      "/api/health",
+      {},
+      false,
+    ),
 
   login: (email: string, password: string) =>
     json<{ token: string; user: Me }>(
@@ -545,7 +678,8 @@ export const api = {
       { method: "POST", body: body({ email, password }) },
       false,
     ),
-  logout: () => json<{ status: string }>("/api/auth/logout", { method: "POST" }),
+  logout: () =>
+    json<{ status: string }>("/api/auth/logout", { method: "POST" }),
   checkInvite: (token: string) =>
     json<{ valid: boolean; role: string; note: string }>(
       `/api/auth/invite/${encodeURIComponent(token)}`,
@@ -577,16 +711,31 @@ export const api = {
       false,
     ),
   recover: (email: string) =>
-    json<{ status: string }>("/api/auth/recover", { method: "POST", body: body({ email }) }, false),
+    json<{ status: string }>(
+      "/api/auth/recover",
+      { method: "POST", body: body({ email }) },
+      false,
+    ),
   changePassword: (current: string, next: string) =>
-    json<{ status: string }>("/api/me/password", { method: "POST", body: body({ current, new: next }) }),
+    json<{ status: string }>("/api/me/password", {
+      method: "POST",
+      body: body({ current, new: next }),
+    }),
   changeEmail: (email: string, password: string) =>
-    json<Me>("/api/me/email", { method: "POST", body: body({ email, password }) }),
-  logoutAll: () => json<{ status: string }>("/api/me/logout-all", { method: "POST" }),
+    json<Me>("/api/me/email", {
+      method: "POST",
+      body: body({ email, password }),
+    }),
+  logoutAll: () =>
+    json<{ status: string }>("/api/me/logout-all", { method: "POST" }),
 
   me: () => json<Me>("/api/me"),
-  patchMe: (data: { lang?: Lang; display_name?: string; currency?: "MXN" | "USD"; onboarded?: boolean }) =>
-    json<Me>("/api/me", { method: "PATCH", body: body(data) }),
+  patchMe: (data: {
+    lang?: Lang;
+    display_name?: string;
+    currency?: "MXN" | "USD";
+    onboarded?: boolean;
+  }) => json<Me>("/api/me", { method: "PATCH", body: body(data) }),
   profile: () => json<{ answers: Record<string, string[]> }>("/api/me/profile"),
   saveProfile: (answers: Record<string, string[]>) =>
     json<{ answers: Record<string, string[]> }>("/api/me/profile", {
@@ -597,11 +746,20 @@ export const api = {
   conversations: () => json<ConversationSummary[]>("/api/conversations"),
   conversation: (id: number) => json<Conversation>(`/api/conversations/${id}`),
   renameConversation: (id: number, title: string) =>
-    json(`/api/conversations/${id}`, { method: "PATCH", body: body({ title }) }),
-  deleteConversation: (id: number) => json(`/api/conversations/${id}`, { method: "DELETE" }),
+    json(`/api/conversations/${id}`, {
+      method: "PATCH",
+      body: body({ title }),
+    }),
+  deleteConversation: (id: number) =>
+    json(`/api/conversations/${id}`, { method: "DELETE" }),
 
   chat: (
-    data: { conversation_id: number | null; text: string; attachments: string[]; deep_dive: boolean },
+    data: {
+      conversation_id: number | null;
+      text: string;
+      attachments: string[];
+      deep_dive: boolean;
+    },
     signal?: AbortSignal,
   ) => raw("/api/chat", { method: "POST", body: body(data), signal }),
 
@@ -613,17 +771,28 @@ export const api = {
       body: fd,
     });
   },
-  uploadBlob: (id: string) => raw(`/api/uploads/${encodeURIComponent(id)}`).then((r) => r.blob()),
+  uploadBlob: (id: string) =>
+    raw(`/api/uploads/${encodeURIComponent(id)}`).then((r) => r.blob()),
   transcribe: (audio: Blob, lang: Lang) => {
     const fd = new FormData();
-    const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+    const ext = audio.type.includes("mp4")
+      ? "m4a"
+      : audio.type.includes("ogg")
+        ? "ogg"
+        : "webm";
     fd.append("file", audio, `voice.${ext}`);
     fd.append("lang", lang);
-    return json<{ text: string }>("/api/transcribe", { method: "POST", body: fd });
+    return json<{ text: string }>("/api/transcribe", {
+      method: "POST",
+      body: fd,
+    });
   },
 
   today: () => json<Today>("/api/today"),
-  ideas: () => json<{ ideas: Idea[]; stats: IdeaStats; followed_rec_ids: number[] }>("/api/ideas"),
+  ideas: () =>
+    json<{ ideas: Idea[]; stats: IdeaStats; followed_rec_ids: number[] }>(
+      "/api/ideas",
+    ),
   followIdea: (data: {
     rec_id?: number;
     ticker?: string;
@@ -634,37 +803,67 @@ export const api = {
     win_pct?: number | null;
     source?: "today" | "chat" | "manual";
   }) => json<Idea>("/api/ideas/follow", { method: "POST", body: body(data) }),
-  unfollowIdea: (id: number) => json<{ status: string }>(`/api/ideas/${id}`, { method: "DELETE" }),
+  unfollowIdea: (id: number) =>
+    json<{ status: string }>(`/api/ideas/${id}`, { method: "DELETE" }),
   trackRecord: () =>
     json<{
       stats: IdeaStats;
-      recent: { ticker: string; status: string; return_pct: number | null; spy_return_pct: number | null; created_at: string; closed_at: string | null; win_pct: number | null; horizon_days: number }[];
+      recent: {
+        ticker: string;
+        status: string;
+        return_pct: number | null;
+        spy_return_pct: number | null;
+        created_at: string;
+        closed_at: string | null;
+        win_pct: number | null;
+        horizon_days: number;
+      }[];
     }>("/api/track-record"),
 
   alerts: () => json<Alert[]>("/api/alerts"),
-  createAlert: (data: { ticker: string; kind: Alert["kind"]; price?: number | null; note?: string }) =>
-    json<Alert>("/api/alerts", { method: "POST", body: body(data) }),
-  cancelAlert: (id: number) => json<Alert>(`/api/alerts/${id}`, { method: "DELETE" }),
+  createAlert: (data: {
+    ticker: string;
+    kind: Alert["kind"];
+    price?: number | null;
+    note?: string;
+  }) => json<Alert>("/api/alerts", { method: "POST", body: body(data) }),
+  cancelAlert: (id: number) =>
+    json<Alert>(`/api/alerts/${id}`, { method: "DELETE" }),
 
   financeFiles: () => json<FinDoc[]>("/api/finance/files"),
   financeUpload: (files: File[]) => {
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f, f.name));
-    return json<(FinDoc | { filename: string; status: "error"; note: string })[]>("/api/finance/files", {
+    return json<
+      (FinDoc | { filename: string; status: "error"; note: string })[]
+    >("/api/finance/files", {
       method: "POST",
       body: fd,
     });
   },
-  financeDeleteFile: (id: number) => json<{ status: string }>(`/api/finance/files/${id}`, { method: "DELETE" }),
-  financeSummary: (year?: number) => json<FinSummary>(`/api/finance/summary${year ? `?year=${year}` : ""}`),
-  financeEntries: (p: { q?: string; source?: string; limit?: number; offset?: number }) => {
+  financeDeleteFile: (id: number) =>
+    json<{ status: string }>(`/api/finance/files/${id}`, { method: "DELETE" }),
+  financeSummary: (year?: number) =>
+    json<FinSummary>(`/api/finance/summary${year ? `?year=${year}` : ""}`),
+  financeEntries: (p: {
+    q?: string;
+    source?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
     const qs = new URLSearchParams();
-    Object.entries(p).forEach(([k, v]) => v !== undefined && v !== "" && qs.set(k, String(v)));
-    return json<{ total: number; items: FinEntry[] }>(`/api/finance/entries?${qs}`);
+    Object.entries(p).forEach(
+      ([k, v]) => v !== undefined && v !== "" && qs.set(k, String(v)),
+    );
+    return json<{ total: number; items: FinEntry[] }>(
+      `/api/finance/entries?${qs}`,
+    );
   },
-  financeAddFact: (f: Omit<FinFact, "id" | "note" | "ends_on"> & { note?: string }) =>
-    json<FinFact>("/api/finance/facts", { method: "POST", body: body(f) }),
-  financeDeleteFact: (id: number) => json<{ status: string }>(`/api/finance/facts/${id}`, { method: "DELETE" }),
+  financeAddFact: (
+    f: Omit<FinFact, "id" | "note" | "ends_on"> & { note?: string },
+  ) => json<FinFact>("/api/finance/facts", { method: "POST", body: body(f) }),
+  financeDeleteFact: (id: number) =>
+    json<{ status: string }>(`/api/finance/facts/${id}`, { method: "DELETE" }),
 
   notifications: (before?: number) =>
     json<{ items: Notification[]; unread: number }>(
@@ -675,25 +874,39 @@ export const api = {
       method: "POST",
       body: body({ ids: ids ?? null }),
     }),
-  notificationStream: (signal: AbortSignal) => raw("/api/notifications/stream", { signal }),
+  notificationStream: (signal: AbortSignal) =>
+    raw("/api/notifications/stream", { signal }),
 
   // Owner only
   makeInvite: (note: string, role: "friend" | "owner" = "friend") =>
-    json<{ url: string }>("/api/admin/invites", { method: "POST", body: body({ role, note }) }),
+    json<{ url: string }>("/api/admin/invites", {
+      method: "POST",
+      body: body({ role, note }),
+    }),
   adminUsers: () =>
     json<{
       users: AdminUser[];
       friends: { spent_usd: number; default_cap_usd: number };
     }>("/api/admin/users"),
-  adminPatchUser: (id: number, data: { monthly_cap_usd?: number; disabled?: boolean }) =>
-    json(`/api/admin/users/${id}`, { method: "PATCH", body: body(data) }),
-  adminResetLink: (id: number) => json<AccessLink>(`/api/admin/users/${id}/reset`, { method: "POST" }),
+  adminPatchUser: (
+    id: number,
+    data: { monthly_cap_usd?: number; disabled?: boolean },
+  ) => json(`/api/admin/users/${id}`, { method: "PATCH", body: body(data) }),
+  adminResetLink: (id: number) =>
+    json<AccessLink>(`/api/admin/users/${id}/reset`, { method: "POST" }),
   accessRequests: () =>
-    json<{ id: number; user_id: number; email: string; created_at: string; display_name: string }[]>(
-      "/api/admin/access-requests",
-    ),
+    json<
+      {
+        id: number;
+        user_id: number;
+        email: string;
+        created_at: string;
+        display_name: string;
+      }[]
+    >("/api/admin/access-requests"),
   audit: () => json<AuditLog>("/api/admin/audit"),
-  analytics: (days: number) => json<Analytics>(`/api/admin/analytics?days=${days}`),
+  analytics: (days: number) =>
+    json<Analytics>(`/api/admin/analytics?days=${days}`),
   analyticsUser: (id: number, days: number) =>
     json<AnalyticsUser>(`/api/admin/analytics/users/${id}?days=${days}`),
   analyticsConversation: (id: number) =>
@@ -701,6 +914,12 @@ export const api = {
   adminUsage: () =>
     json<{
       month_start: string;
-      rows: { who: string; purpose: string; model: string; calls: number; cost_usd: number }[];
+      rows: {
+        who: string;
+        purpose: string;
+        model: string;
+        calls: number;
+        cost_usd: number;
+      }[];
     }>("/api/admin/usage"),
 };

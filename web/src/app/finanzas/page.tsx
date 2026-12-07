@@ -53,6 +53,7 @@ const L = {
       fidelity: "Fidelity",
       statement: "Estado de cuenta",
       acuse: "Declaración",
+      jstock: "JStock",
       unknown: "Archivo",
     } as Record<string, string>,
     del: "Borrar",
@@ -74,6 +75,7 @@ const L = {
       iva_paid_to_sat: "IVA pagado al SAT",
       iva_a_favor_declared: "IVA a favor declarado",
       annual_isr_a_favor: "Saldo a favor (anual)",
+      realized_gain_usd: "Ganancia realizada en acciones",
       fidelity_acat_in: "Acciones traspasadas a Fidelity",
     } as Record<string, string>,
     monthly: "Mes a mes",
@@ -97,6 +99,19 @@ const L = {
     favor: "A favor",
     filed: "Presentada",
     missing: (m: string) => `Sin acuse: ${m}`,
+    realized: "Ganancias realizadas",
+    realizedSub:
+      "Ventas de acciones con su costo de compra (de JStock). Fidelity manda: si una venta no aparece en Fidelity, no cuenta.",
+    st: {
+      confirmed: "Confirmada",
+      before_fidelity: "Antes de Fidelity",
+      not_in_fidelity: "No está en Fidelity",
+    } as Record<string, string>,
+    sold: "Venta",
+    bought: "Compra",
+    gain: "Ganancia",
+    noCost: (n: number, v: string) =>
+      `${n} ventas en Fidelity sin costo conocido (${v}): súbelas a JStock o dime el costo.`,
     facts: "Datos fijos",
     factsSub:
       "Cosas que no vienen en un archivo: préstamos, rentas, metas. Cecil las toma en cuenta.",
@@ -116,10 +131,12 @@ const L = {
     movements: "Movimientos",
     search: "Buscar (quién, RFC, concepto, ticker)",
     all: "Todo",
-    src: { sat: "SAT", fidelity: "Fidelity", bank: "Banco" } as Record<
-      string,
-      string
-    >,
+    src: {
+      sat: "SAT",
+      fidelity: "Fidelity",
+      bank: "Banco",
+      jstock: "JStock",
+    } as Record<string, string>,
     kinds: {
       payroll: "nómina",
       payroll_paid: "nómina pagada",
@@ -145,6 +162,8 @@ const L = {
       investment: "inversión",
       refund: "reembolso",
       tax_return: "declaración",
+      lot_closed: "venta (lote cerrado)",
+      lot_open: "posición abierta en JStock",
       acat_in: "traspaso de acciones (sin efectivo)",
       corporate_action: "evento corporativo (sin efectivo)",
       cash_in_lieu: "efectivo por fracción",
@@ -192,6 +211,7 @@ const L = {
       fidelity: "Fidelity",
       statement: "Statement",
       acuse: "Tax return",
+      jstock: "JStock",
       unknown: "File",
     } as Record<string, string>,
     del: "Delete",
@@ -213,6 +233,7 @@ const L = {
       iva_paid_to_sat: "VAT paid to the SAT",
       iva_a_favor_declared: "VAT in your favor (declared)",
       annual_isr_a_favor: "Annual balance in your favor",
+      realized_gain_usd: "Realized gains on stocks",
       fidelity_acat_in: "Shares moved into Fidelity",
     } as Record<string, string>,
     monthly: "Month by month",
@@ -236,6 +257,19 @@ const L = {
     favor: "In your favor",
     filed: "Filed",
     missing: (m: string) => `No receipt: ${m}`,
+    realized: "Realized gains",
+    realizedSub:
+      "Stock sales with their cost (from JStock). Fidelity rules: a sale Fidelity doesn't show doesn't count.",
+    st: {
+      confirmed: "Confirmed",
+      before_fidelity: "Before Fidelity",
+      not_in_fidelity: "Not in Fidelity",
+    } as Record<string, string>,
+    sold: "Sold",
+    bought: "Bought",
+    gain: "Gain",
+    noCost: (n: number, v: string) =>
+      `${n} Fidelity sales with no known cost (${v}).`,
     facts: "Fixed facts",
     factsSub:
       "Things no file says: loans, rent, goals. Cecil takes them into account.",
@@ -255,10 +289,12 @@ const L = {
     movements: "Entries",
     search: "Search (who, RFC, concept, ticker)",
     all: "All",
-    src: { sat: "SAT", fidelity: "Fidelity", bank: "Bank" } as Record<
-      string,
-      string
-    >,
+    src: {
+      sat: "SAT",
+      fidelity: "Fidelity",
+      bank: "Bank",
+      jstock: "JStock",
+    } as Record<string, string>,
     kinds: {
       payroll: "payroll",
       payroll_paid: "payroll paid",
@@ -269,6 +305,8 @@ const L = {
       payment_issued: "payment complement issued",
       payment_received: "payment complement received",
       tax_return: "tax return",
+      lot_closed: "sale (closed lot)",
+      lot_open: "open position in JStock",
       acat_in: "shares transferred in (no cash)",
       corporate_action: "corporate action (no cash)",
       cash_in_lieu: "cash in lieu",
@@ -311,6 +349,7 @@ const KPI_KEYS = [
   ["iva_paid_to_sat", "MXN"],
   ["iva_a_favor_declared", "MXN"],
   ["annual_isr_a_favor", "MXN"],
+  ["realized_gain_usd", "USD"],
   ["fidelity_acat_in", "USD"],
   ["bank_in", "MXN"],
   ["bank_out", "MXN"],
@@ -467,6 +506,7 @@ function FinanzasView() {
             <Kpis c={c} sum={sum} lang={lang} />
             <Monthly c={c} sum={sum} lang={lang} />
             <Returns c={c} sum={sum} lang={lang} />
+            <Realized c={c} sum={sum} lang={lang} />
           </>
         )}
 
@@ -692,6 +732,92 @@ function Monthly({ c, sum, lang }: { c: Copy; sum: FinSummary; lang: string }) {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+function Realized({
+  c,
+  sum,
+  lang,
+}: {
+  c: Copy;
+  sum: FinSummary;
+  lang: string;
+}) {
+  const { lots, sales_without_cost: orphans } = sum.realized ?? {
+    lots: [],
+    sales_without_cost: [],
+  };
+  if (!lots.length && !orphans.length) return null;
+  const tone: Record<string, string> = {
+    confirmed: "border-good text-good",
+    before_fidelity: "",
+    not_in_fidelity: "border-red text-red",
+  };
+  const orphanTotal = orphans.reduce((a, o) => a + o.proceeds, 0);
+  return (
+    <section className="card min-w-0 p-5">
+      <h2 className="font-display text-xl font-black">
+        {c.realized} · {sum.year}
+      </h2>
+      <p className="mt-1 text-sm text-muted">{c.realizedSub}</p>
+      {orphans.length ? (
+        <p className="mt-3 text-sm font-bold text-red">
+          {c.noCost(orphans.length, fmt(orphanTotal, "USD", lang))}
+        </p>
+      ) : null}
+      {lots.length ? (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-sm tabular-nums sm:min-w-[560px]">
+            <thead>
+              <tr className="border-b-2 border-line text-left text-xs tracking-wide text-muted uppercase">
+                <th className="py-2 pr-3">{c.sold}</th>
+                <th className="py-2 pr-3">Ticker</th>
+                <th className="hidden py-2 pl-3 text-right sm:table-cell">
+                  {c.bought}
+                </th>
+                <th className="py-2 pl-3 text-right">{c.gain}</th>
+                <th className="hidden py-2 pl-3 text-right sm:table-cell" />
+              </tr>
+            </thead>
+            <tbody>
+              {lots.map((l, i) => (
+                <tr
+                  key={`${l.sold}-${l.ticker}-${i}`}
+                  className="border-b border-line-soft last:border-0"
+                >
+                  <td className="py-2 pr-3 text-xs whitespace-nowrap text-muted">
+                    {l.sold}
+                  </td>
+                  <td className="py-2 pr-3 font-bold">
+                    {l.ticker}{" "}
+                    <span className="font-normal text-muted">× {l.units}</span>
+                  </td>
+                  <td className="hidden py-2 pl-3 text-right text-xs text-muted sm:table-cell">
+                    {l.bought}
+                  </td>
+                  <td
+                    className={`py-2 pl-3 text-right font-bold ${l.gain > 0 ? "text-good" : l.gain < 0 ? "text-red" : ""}`}
+                  >
+                    {fmt(l.gain, "USD", lang)}
+                    <span className="block text-[0.65rem] font-normal text-muted sm:hidden">
+                      {c.st[l.status]}
+                    </span>
+                  </td>
+                  <td className="hidden py-2 pl-3 text-right sm:table-cell">
+                    <span
+                      className={`chip py-0 text-[0.6rem] whitespace-nowrap ${tone[l.status]}`}
+                    >
+                      {c.st[l.status]}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
 }

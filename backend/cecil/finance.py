@@ -483,14 +483,19 @@ def _realized(user_id: int, year: int) -> dict[str, Any]:
     """Realized gains for a year from the JStock journal, checked against Fidelity (the source of truth).
 
     A lot sold while Fidelity has history counts only if Fidelity shows that sale (same ticker, within
-    5 days, price within 2%); JStock then just supplies its cost. Lots sold before Fidelity's history
-    starts (the earlier broker) count as they are. Fidelity sales with no lot have no known cost."""
+    5 days, price within 2%); JStock then just supplies its cost. Until the old broker's shares arrived
+    at Fidelity (the last ACAT transfer in, or Fidelity's first entry), a sale Fidelity doesn't show
+    happened at the old broker and counts as it is. Fidelity sales with no lot have no known cost."""
     lots = _rows(user_id, "AND source = 'jstock' AND kind = 'lot_closed'")
     sells = _rows(user_id, "AND source = 'fidelity' AND kind = 'sell'")
     first = db.query_one(
         "SELECT MIN(date) d FROM fin_entries WHERE user_id = ? AND source = 'fidelity'", (user_id,)
     )
-    fid_start = first["d"] if first else None
+    acat = db.query_one(
+        "SELECT MAX(date) d FROM fin_entries WHERE user_id = ? AND source = 'fidelity' AND kind = 'acat_in'",
+        (user_id,),
+    )
+    fid_start = (acat["d"] if acat and acat["d"] else None) or (first["d"] if first else None)
 
     def same_sale(lot: dict[str, Any], sale: dict[str, Any]) -> bool:
         if sale["ticker"] and lot["ticker"] and sale["ticker"].upper() != lot["ticker"].upper():
@@ -507,10 +512,12 @@ def _realized(user_id: int, year: int) -> dict[str, Any]:
         matched.update(s["id"] for s in hits)
         if not lot["date"].startswith(str(year)):
             continue
-        if not fid_start or lot["date"] < fid_start:
-            status = "before_fidelity"
+        if hits:
+            status = "confirmed"
+        elif not fid_start or lot["date"] < fid_start:
+            status = "before_fidelity"  # sold at the earlier broker
         else:
-            status = "confirmed" if hits else "not_in_fidelity"
+            status = "not_in_fidelity"
         tot["realized_gain_usd" if status != "not_in_fidelity" else "realized_unconfirmed_usd"] += lot[
             "amount"
         ]

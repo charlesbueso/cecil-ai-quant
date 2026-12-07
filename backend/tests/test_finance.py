@@ -578,5 +578,16 @@ def test_jstock_lots_are_reconciled_with_fidelity(make_user):
         and r20["totals"]["realized_gain_usd"] == 15.7
     )
 
+    # Until the old broker's shares arrive at Fidelity (ACAT), a sale Fidelity lacks happened there
+    acat = FIDELITY_CSV.replace(
+        "03/28/2025,DIVIDEND",
+        "07/15/2025,TRANSFER OF ASSETS ACAT RECEIVE ABC CORP (ABC) (Cash),ABC,ABC CORP,Cash,3,,,,,99,\n"
+        "03/28/2025,DIVIDEND",
+        1,
+    )
+    run(finance.add_file(uid, "acat.csv", acat.encode()))
+    lots = finance.summary(uid, 2025)["realized"]["lots"]
+    assert {lot["ticker"]: lot["status"] for lot in lots} == {"VOO": "confirmed", "ABC": "before_fidelity"}
+
     again = run(finance.add_file(uid, "jstock_backup (1).zip", jstock_backup() + b""))
     assert again.get("duplicate") or again["entries"] == 0  # same backup twice adds nothing

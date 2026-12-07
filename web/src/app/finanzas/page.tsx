@@ -101,10 +101,10 @@ const L = {
     missing: (m: string) => `Sin acuse: ${m}`,
     realized: "Ganancias realizadas",
     realizedSub:
-      "Ventas de acciones con su costo de compra (de JStock). Fidelity manda: si una venta no aparece en Fidelity, no cuenta.",
+      "Ventas de acciones con su costo de compra (de JStock). Fidelity manda: desde que traspasaste tus acciones, una venta que Fidelity no muestra no cuenta.",
     st: {
       confirmed: "Confirmada",
-      before_fidelity: "Antes de Fidelity",
+      before_fidelity: "Bróker anterior",
       not_in_fidelity: "No está en Fidelity",
     } as Record<string, string>,
     sold: "Venta",
@@ -259,10 +259,10 @@ const L = {
     missing: (m: string) => `No receipt: ${m}`,
     realized: "Realized gains",
     realizedSub:
-      "Stock sales with their cost (from JStock). Fidelity rules: a sale Fidelity doesn't show doesn't count.",
+      "Stock sales with their cost (from JStock). Fidelity rules: since your shares moved there, a sale Fidelity does not show does not count.",
     st: {
       confirmed: "Confirmed",
-      before_fidelity: "Before Fidelity",
+      before_fidelity: "Earlier broker",
       not_in_fidelity: "Not in Fidelity",
     } as Record<string, string>,
     sold: "Sold",

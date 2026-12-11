@@ -98,7 +98,9 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
                        "numbers you give in your answer. Prices in USD. The user gets a card with a "
                        "'Follow this idea' button (alerts when the target or stop is hit), and "
                        "Cecil tracks every plan's outcome for its public track record. For a stock "
-                       "you advise against, use action 'avoid' with target 0 and stop 0.",
+                       "you advise against, use action 'avoid' with target 0 and stop 0. A buy is "
+                       "refused when its estimated odds don't beat break-even; then fix the plan "
+                       "or the pick - never present a refused buy to the user.",
         "input_schema": _obj({
             "ticker": _TICKER,
             "action": {"type": "string", "enum": ["buy", "avoid"]},
@@ -266,21 +268,33 @@ def _trade_plan(a: dict[str, Any]) -> dict[str, Any]:
     problem = ideas.validate_plan(action, entry, target, stop, horizon)
     if problem:
         raise market.DataError(problem)
-    win = None
+    win = raw = None
     if action == "buy":
         try:
             o = odds.trade_odds(a["ticker"], min(horizon, 60), (target / entry - 1) * 100,
                                 (1 - stop / entry) * 100)
-            win = o["odds_last_2y"]["target_before_stop_pct"]
         except Exception:
-            win = None
+            o = None  # no data to check against: record it, odds unknown
+        if o:
+            est = o["estimate"]
+            if not est["has_edge"]:
+                # Backtested: plans below break-even lose money on average. Don't publish them.
+                raise market.DataError(
+                    f"Not recorded: {a['ticker']} has estimated odds of {est['target_first_pct']}% "
+                    f"for this plan, below the {est['break_even_pct']}% it needs to break even "
+                    "(stop / (target + stop)). Do not recommend it as a buy. Change the plan "
+                    "(a longer horizon, a target closer to what the data supports, a stop that "
+                    "fits its volatility) and check it again with trade_odds, pick another "
+                    "ticker, or present it as 'wait for a better entry' / avoid.")
+            win, raw = est["target_first_pct"], est["raw_history_pct"]
     tid = turnlog.current()
     turn = query_one("SELECT user_id, conversation_id FROM turns WHERE id = ?", (tid,)) if tid else None
     return ideas.create_rec(
         user_id=turn["user_id"] if turn else None,
         conversation_id=turn["conversation_id"] if turn else None, turn_id=tid,
         ticker=a["ticker"], action=action, entry=entry, target=target, stop=stop,
-        horizon_days=horizon, conviction=a.get("conviction"), thesis=a.get("thesis"), win_pct=win)
+        horizon_days=horizon, conviction=a.get("conviction"), thesis=a.get("thesis"), win_pct=win,
+        odds_raw=raw)
 
 
 def alerts_money(v: float, ccy: str) -> str:

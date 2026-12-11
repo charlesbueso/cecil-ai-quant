@@ -87,15 +87,15 @@ def validate_plan(action: str, entry: float, target: float, stop: float, horizon
 def create_rec(*, user_id: int | None, conversation_id: int | None, turn_id: int | None,
                ticker: str, action: str, entry: float, target: float | None, stop: float | None,
                horizon_days: int, conviction: str | None, thesis: str | None,
-               win_pct: float | None) -> dict[str, Any]:
+               win_pct: float | None, odds_raw: float | None = None) -> dict[str, Any]:
     t = clean_ticker(ticker)
     rid = db.execute(
         "INSERT INTO ideas (kind, user_id, conversation_id, turn_id, source, ticker, action, entry, "
-        "target, stop, horizon_days, conviction, thesis, win_pct, expires_at, last_price, spy_entry) "
-        "VALUES ('rec',?,?,?,'chat',?,?,?,?,?,?,?,?,?,?,?,?)",
+        "target, stop, horizon_days, conviction, thesis, win_pct, odds_raw, expires_at, last_price, "
+        "spy_entry) VALUES ('rec',?,?,?,'chat',?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (user_id, conversation_id, turn_id, t, action, entry, target or None, stop or None,
-         int(horizon_days), conviction, (thesis or "")[:200], win_pct, _expiry(int(horizon_days)),
-         entry, _last_close("SPY")))
+         int(horizon_days), conviction, (thesis or "")[:200], win_pct, odds_raw,
+         _expiry(int(horizon_days)), entry, _last_close("SPY")))
     return public(db.query_one("SELECT * FROM ideas WHERE id = ?", (rid,)))  # type: ignore[arg-type]
 
 
@@ -152,6 +152,7 @@ def _stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     vs = [r["return_pct"] - r["spy_return_pct"] for r in closed
           if r["return_pct"] is not None and r["spy_return_pct"] is not None]
     wins = [r for r in closed if (r["return_pct"] or 0) > 0]
+    odds = [r["win_pct"] for r in closed if r["win_pct"] is not None]
     return {
         "open": sum(1 for r in rows if r["status"] == "open"),
         "closed": len(closed),
@@ -159,6 +160,8 @@ def _stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "stops": sum(1 for r in closed if r["status"] == "stop"),
         "expired": sum(1 for r in closed if r["status"] in ("expired", "closed")),
         "win_rate_pct": round(len(wins) / len(closed) * 100, 1) if closed else None,
+        # what the quoted odds said to expect for these same plans (target before stop)
+        "expected_target_pct": round(sum(odds) / len(odds), 1) if odds else None,
         "avg_return_pct": round(sum(rets) / len(rets), 2) if rets else None,
         "avg_vs_spy_pct": round(sum(vs) / len(vs), 2) if vs else None,
     }

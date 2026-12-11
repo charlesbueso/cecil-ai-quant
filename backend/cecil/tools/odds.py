@@ -7,6 +7,15 @@ Same-day ambiguity (both touched on one day) counts as the stop - conservative.
 These are base rates from history, not predictions. They make Cecil's picks
 concrete AND honest: "over the last two years this reached +10% within two weeks
 before falling 5% in 18% of cases".
+
+Raw history overstates the future. A walk-forward test over 2022-2026 on this universe
+(the picks a past screen would have made, scored on what happened next) showed:
+- a stock's own past hit rate does predict, but it regresses toward the average stock,
+  more so the longer the horizon: past 60% on a 60-day plan came true ~41% of the time;
+- plans of a week or less had no edge over picking any stock.
+So Cecil quotes an *estimate*: the stock's rate shrunk toward the universe's average for
+the same plan, by lam = 1 / (1 + horizon/60) (fit on 2022-24, checked on 2024-26). A buy plan
+is only worth recommending when that estimate clears its break-even, stop / (target + stop).
 """
 
 from __future__ import annotations
@@ -39,6 +48,58 @@ UNIVERSE: tuple[str, ...] = (
 )
 
 
+ETFS = frozenset({"SPY", "QQQ", "IWM", "DIA", "ARKK", "SMH", "SOXX", "XLE", "XLF", "XLK", "TLT",
+                  "GLD", "SLV"})
+FALLBACK_BASE_PCT = 25.0  # typical universe rate, used only if the universe can't be read
+
+
+def shrink_factor(horizon_days: int) -> float:
+    """How much of a stock's own past hit rate carries into the future (see module doc)."""
+    return 1 / (1 + horizon_days / 60)
+
+
+def estimate(raw_pct: float, base_pct: float, h: int, tgt: float, stp: float) -> dict[str, Any]:
+    est = base_pct + shrink_factor(h) * (raw_pct - base_pct)
+    be = stp / (tgt + stp) * 100
+    return {
+        "target_first_pct": round(est, 1),
+        "break_even_pct": round(be, 1),
+        "has_edge": est >= be,
+        "raw_history_pct": round(raw_pct, 1),
+        "universe_avg_pct": round(base_pct, 1),
+    }
+
+
+def _score_pct(df: pd.DataFrame, h: int, tgt: float, stp: float
+               ) -> tuple[dict[str, Any], dict[str, Any], float]:
+    """2-year and 6-month walk-forward odds and the screen's score (their average)."""
+    full = _outcomes(df.tail(504 + h), h, tgt, stp)
+    recent = _outcomes(df.tail(126 + h), h, tgt, stp)
+    return full, recent, 0.5 * full["target_before_stop_pct"] + 0.5 * recent["target_before_stop_pct"]
+
+
+def universe_base_pct(h: int, tgt: float, stp: float) -> float:
+    """Average score of the liquid, non-ETF universe for this exact plan (cached)."""
+
+    def fetch() -> float:
+        vals = []
+        for t, df in _download_universe().items():
+            if t in ETFS:
+                continue
+            try:
+                if (_context(df)["avg_dollar_volume_20d_musd"] or 0) < 50:
+                    continue
+                vals.append(_score_pct(df, h, tgt, stp)[2])
+            except (DataError, ValueError, ZeroDivisionError):
+                continue
+        if not vals:
+            raise DataError("No universe data for the base rate.")
+        return float(np.mean(vals))
+
+    return _cached(("odds-base", str(h), f"{tgt:.4f}", f"{stp:.4f}"), 6 * 3600, fetch,
+                   timeout_s=120)
+
+
 def _download_universe() -> dict[str, pd.DataFrame]:
     import yfinance as yf
 
@@ -58,7 +119,8 @@ def _download_universe() -> dict[str, pd.DataFrame]:
             raise DataError("Couldn't download market history for the screen.")
         return out
 
-    return _cached(("universe", "2y"), 6 * 3600, fetch, timeout_s=90)
+    # 7 h: Today refreshes it every 6 h, so a chat never has to download it again.
+    return _cached(("universe", "2y"), 7 * 3600, fetch, timeout_s=90)
 
 
 def _outcomes(df: pd.DataFrame, horizon: int, target: float, stop: float) -> dict[str, Any]:
@@ -143,11 +205,9 @@ def screen_trade_setups(horizon_days: int, target_pct: float, stop_pct: float,
             ctx = _context(df)
             if (ctx["avg_dollar_volume_20d_musd"] or 0) < 50:  # skip thinly traded
                 continue
-            full = _outcomes(df, h, tgt, stp)
-            recent = _outcomes(df.tail(126 + h), h, tgt, stp)  # ~last 6 months
+            full, recent, score = _score_pct(df, h, tgt, stp)
         except (DataError, ValueError, ZeroDivisionError):
             continue
-        score = 0.5 * full["target_before_stop_pct"] + 0.5 * recent["target_before_stop_pct"]
         rows.append({"ticker": t, "score": round(score, 1),
                      "last_2y": full, "last_6m": {k: recent[k] for k in (
                          "target_before_stop_pct", "stop_first_pct",
@@ -155,14 +215,21 @@ def screen_trade_setups(horizon_days: int, target_pct: float, stop_pct: float,
                      "now": ctx})
     if not rows:
         raise DataError("The screen found no candidates with enough data.")
+    stocks = [r["score"] for r in rows if r["ticker"] not in ETFS]
+    base = float(np.mean(stocks)) if stocks else FALLBACK_BASE_PCT
+    for r in rows:
+        r["estimate"] = estimate(r["score"], base, h, tgt, stp)
     rows.sort(key=lambda r: r["score"], reverse=True)
     spy = next((r for r in rows if r["ticker"] == "SPY"), None)
     return {
         "setup": {"horizon_trading_days": h, "target_pct": target_pct, "stop_pct": stop_pct},
         "method": "Walk-forward over ~2 years of daily prices: for every start day, did the "
                   "price reach the target before the stop within the horizon? Same-day "
-                  "ties count as the stop. Score = average of the 2-year and 6-month rates. "
-                  "Historical base rates, not predictions.",
+                  "ties count as the stop. Score = average of the 2-year and 6-month rates "
+                  "(used for ranking). estimate.target_first_pct is the honest odds to quote: "
+                  "the score shrunk toward the average stock, because raw history overstates "
+                  "the future (backtested). A buy needs estimate.has_edge (odds above "
+                  "break_even_pct).",
         "universe_size": len(rows),
         "top": rows[: max(1, min(int(top_n), 15))],
         "benchmark_spy": spy,
@@ -195,6 +262,17 @@ def trade_odds(ticker: str, horizon_days: int, target_pct: float, stop_pct: floa
     }
     if len(df) > 900:
         out["odds_last_5y"] = _outcomes(df, h, tgt, stp)
+    try:
+        base, approx = universe_base_pct(h, tgt, stp), False
+    except Exception:
+        base, approx = FALLBACK_BASE_PCT, True
+    raw = 0.5 * out["odds_last_2y"]["target_before_stop_pct"] + \
+        0.5 * out["odds_last_6m"]["target_before_stop_pct"]
+    out["estimate"] = {**estimate(raw, base, h, tgt, stp), "approximate": approx,
+                       "how": "The odds to quote. Average of the 2-year and 6-month rates, shrunk "
+                              "toward the average stock's rate for the same plan (history "
+                              "overstates the future; backtested). Buy only if has_edge: the "
+                              "odds beat break_even_pct = stop / (target + stop)."}
     # what target would historically have hit about 1 time in 3 (a realistic alternative)
     close = df["Close"].to_numpy(float)[-(504 + h):]
     high = df["High"].to_numpy(float)[-(504 + h):]

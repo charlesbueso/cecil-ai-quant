@@ -140,7 +140,7 @@ const en = {
   ideasSub: (t: number, s: number, d: number) =>
     `Stocks that most often reached +${t}% before falling ${s}% within ${d} trading days.`,
   odds: "odds",
-  oddsLong: (t: number, s: number) => `reached +${t}% before −${s}%`,
+  oddsLong: (t: number, s: number) => `estimated chance of +${t}% before −${s}%`,
   entry: "Entry",
   target: "Target",
   stop: "Stop",
@@ -292,7 +292,7 @@ const es: Dict = {
   ideasSub: (t: number, s: number, d: number) =>
     `Las acciones que más seguido llegaron a +${t}% antes de caer ${s}% en ${d} días hábiles.`,
   odds: "probabilidad",
-  oddsLong: (t: number, s: number) => `llegó a +${t}% antes que a −${s}%`,
+  oddsLong: (t: number, s: number) => `probabilidad estimada de +${t}% antes que −${s}%`,
   entry: "Entrada",
   target: "Objetivo",
   stop: "Stop",

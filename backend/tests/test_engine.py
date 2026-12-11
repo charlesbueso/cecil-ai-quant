@@ -62,8 +62,9 @@ def test_rounds_are_separated_and_plans_become_cards(client, friend, fake_claude
     from cecil.tools import odds
 
     monkeypatch.setattr(ideas, "_last_close", lambda t: 100.0)
+    # 48% raw history over 10 days, average stock 20%: estimate 20 + 0.857 * 28 = 44%.
     monkeypatch.setattr(
-        odds, "trade_odds", lambda *a, **k: {"odds_last_2y": {"target_before_stop_pct": 41.0}}
+        odds, "trade_odds", lambda *a, **k: {"estimate": odds.estimate(48.0, 20.0, 10, 0.10, 0.05)}
     )
     plan = {
         "ticker": "MU",
@@ -83,11 +84,43 @@ def test_rounds_are_separated_and_plans_become_cards(client, friend, fake_claude
     answer = "".join(e["delta"] for e in evs if e["type"] == "text")
     assert "MU.\n\n# Plan" in answer  # new round starts a new paragraph
     cards = [e["plan"] for e in evs if e["type"] == "plan"]
-    assert cards and cards[0]["ticker"] == "MU" and cards[0]["win_pct"] == 41.0
+    assert cards and cards[0]["ticker"] == "MU" and cards[0]["win_pct"] == 44.0
     rec = db.query_one("SELECT * FROM ideas WHERE kind = 'rec'")
+    assert rec["odds_raw"] == 48.0  # raw history kept for audit, the estimate is what's shown
     assert rec["conversation_id"] == evs[-1]["conversation_id"]
     shown = client.get(f"/api/conversations/{evs[-1]['conversation_id']}", headers=friend).json()
     assert shown["messages"][-1]["plans"][0]["id"] == rec["id"]
+
+
+def test_buy_without_an_edge_is_refused_and_not_recorded(client, friend, fake_claude, monkeypatch):
+    """The AMD case: a 5-day +8%/-5% plan quoted at 32% needs 38% just to break even."""
+    from cecil import ideas
+    from cecil.tools import odds
+
+    monkeypatch.setattr(ideas, "_last_close", lambda t: 100.0)
+    monkeypatch.setattr(
+        odds, "trade_odds", lambda *a, **k: {"estimate": odds.estimate(32.1, 15.6, 5, 0.08, 0.05)}
+    )
+    plan = {
+        "ticker": "AMD",
+        "action": "buy",
+        "entry": 100,
+        "target": 108,
+        "stop": 95,
+        "horizon_days": 5,
+        "conviction": "medium",
+        "thesis": "Rebote.",
+    }
+    fake_claude.turns = [
+        ([tool("trade_plan", plan)], "tool_use"),
+        ([text("Mejor esperar.")], "end_turn"),
+    ]
+    evs = chat(client, friend, "dame un trade de 5 dias")
+    assert not [e for e in evs if e["type"] == "plan"]
+    assert db.query_one("SELECT COUNT(*) n FROM ideas")["n"] == 0
+    sent = [c for c in fake_claude.calls if c["kind"] == "chat"][-1]["messages"][-1]["content"]
+    refusal = next(b for b in sent if b.get("type") == "tool_result")
+    assert "below the 38.5% it needs to break even" in str(refusal["content"])
 
 
 def test_invalid_plan_is_rejected_to_the_model(client, friend, fake_claude):

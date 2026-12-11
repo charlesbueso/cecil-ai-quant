@@ -139,6 +139,8 @@ export interface IdeaStats {
   stops: number;
   expired: number;
   win_rate_pct: number | null;
+  /** Average of the odds quoted for these same closed plans (target before stop). */
+  expected_target_pct: number | null;
   avg_return_pct: number | null;
   avg_vs_spy_pct: number | null;
 }

@@ -111,6 +111,18 @@ function IdeasView() {
           {record && record.stats.closed ? (
             <>
               <StatTiles stats={record.stats} label={c.picks} />
+              <div className="space-y-1.5 text-sm text-muted">
+                {record.stats.expected_target_pct !== null ? (
+                  <p className="font-bold text-ink">
+                    {c.expected(
+                      Math.round(record.stats.expected_target_pct),
+                      Math.round((record.stats.targets / record.stats.closed) * 100),
+                    )}
+                  </p>
+                ) : null}
+                <p>{c.howToRead}</p>
+                {record.stats.closed < 30 ? <p className="text-xs">{c.smallSample(record.stats.closed)}</p> : null}
+              </div>
               <div className="-mx-5 overflow-x-auto px-5 sm:-mx-6 sm:px-6">
                 <table className="w-full text-sm tabular-nums">
                   <thead>

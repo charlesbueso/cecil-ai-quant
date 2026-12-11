@@ -29,8 +29,7 @@ PULSE: list[tuple[str, str, str]] = [
     ("GC=F", "Gold", "Oro"),
     ("^TNX", "10-yr Treasury yield", "Bono EE.UU. 10 años"),
 ]
-_ETFS = {"SPY", "QQQ", "IWM", "DIA", "ARKK", "SMH", "SOXX", "XLE", "XLF", "XLK", "TLT", "GLD",
-         "SLV"}
+_ETFS = odds.ETFS
 
 TIPS = {
     "en": [
@@ -187,13 +186,16 @@ def _refresh_setups() -> None:
     r = odds.screen_trade_setups(10, 10, 5, 3)
     setups = []
     for row in r["top"]:
+        if not row["estimate"]["has_edge"]:
+            continue  # never show an idea whose honest odds don't beat its break-even
         last = row["now"]["last_close"]
         setups.append({
             "ticker": row["ticker"],
             "entry": last,
             "target": round(last * 1.10, 2) if last else None,
             "stop": round(last * 0.95, 2) if last else None,
-            "win_pct": row["last_2y"]["target_before_stop_pct"],
+            "win_pct": row["estimate"]["target_first_pct"],  # honest odds, not raw history
+            "history_pct": row["last_2y"]["target_before_stop_pct"],
             "stop_pct": row["last_2y"]["stop_first_pct"],
             "recent_win_pct": row["last_6m"]["target_before_stop_pct"],
             "ev_pct": row["last_2y"]["expected_value_per_trade_pct"],

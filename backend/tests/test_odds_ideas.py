@@ -26,6 +26,35 @@ def series(closes, spread=0.0):
     )
 
 
+def test_estimate_shrinks_history_more_on_longer_horizons():
+    # The NET case: 61% raw history on a 60-day plan, average stock ~30%.
+    e60 = odds.estimate(61.0, 30.0, 60, 0.20, 0.12)
+    assert e60["target_first_pct"] == 45.5 and e60["break_even_pct"] == 37.5 and e60["has_edge"]
+    e10 = odds.estimate(61.0, 30.0, 10, 0.20, 0.12)
+    assert e10["target_first_pct"] > e60["target_first_pct"]  # short horizons keep more
+    below = odds.estimate(20.0, 30.0, 10, 0.10, 0.05)
+    assert 20 < below["target_first_pct"] < 30 and not below["has_edge"]  # pulled up, still poor
+
+
+def test_screen_quotes_an_estimate_for_every_row(monkeypatch):
+    rng = np.random.default_rng(0)
+    data = {}
+    for t, drift in (("AAA", 0.004), ("BBB", 0.0), ("SPY", 0.0005)):
+        c = 100 * np.exp(np.cumsum(drift + rng.normal(0, 0.02, 520)))
+        df = series(c, 0.01)
+        df["Volume"] = 1e7  # $1B a day: liquid
+        data[t] = df
+    monkeypatch.setattr(odds, "_download_universe", lambda: data)
+    r = odds.screen_trade_setups(10, 10, 5)
+    for row in r["top"]:
+        est = row["estimate"]
+        assert est["raw_history_pct"] == row["score"]
+        assert est["break_even_pct"] == 33.3
+        # pulled toward the stock average (AAA and BBB, never the ETF)
+        lo, hi = sorted([row["score"], est["universe_avg_pct"]])
+        assert lo <= est["target_first_pct"] <= hi
+
+
 def test_steady_rise_hits_target_before_stop():
     df = series([100 * 1.02**i for i in range(300)])
     o = odds._outcomes(df, horizon=10, target=0.10, stop=0.05)

@@ -138,5 +138,53 @@ def test_upload_rejects_non_images_and_strips_metadata(client, friend):
     assert max(Image.open(io.BytesIO(raw)).size) <= 1568
 
 
+def test_upload_big_photos_decode_small_and_keep_rotation(client, friend):
+    """A 50 MP phone photo froze the Pi (full decode); JPEGs now decode scaled down."""
+    from PIL import Image
+
+    from cecil.api import media
+
+    # A portrait phone photo: stored landscape with EXIF orientation 6 (rotate 90°).
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    Image.new("RGB", (8160, 6120), "green").save(buf, "JPEG", exif=exif)
+    up = client.post("/api/uploads", files={"file": ("p.jpg", buf.getvalue(), "image/jpeg")}, headers=friend)
+    assert up.status_code == 200
+    raw = client.get(f"/api/uploads/{up.json()['id']}", headers=friend).content
+    w, h = Image.open(io.BytesIO(raw)).size
+    assert h > w and max(w, h) <= 1568  # rotated upright, shrunk
+
+    # Formats that can't decode scaled down are refused by size before any pixel is read.
+    huge = io.BytesIO()
+    Image.new("1", (6000, 5000)).save(huge, "PNG")  # 30 MP, tiny file
+    assert 6000 * 5000 > media.MAX_DECODE_PIXELS
+    r = client.post("/api/uploads", files={"file": ("h.png", huge.getvalue(), "image/png")}, headers=friend)
+    assert r.status_code == 400 and "too large" in r.json()["detail"]
+
+
 def test_health_is_public(client):
     assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_background_jobs_alert_only_on_persistent_failure(caplog):
+    """One failed download at boot used to page the owner ("setups refresh failed")."""
+    import logging
+
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        raise RuntimeError("DNS not ready")
+
+    today._fails.clear()
+    with caplog.at_level(logging.INFO, logger="cecil.today"):
+        for _ in range(today.FAILS_BEFORE_ALERT - 1):
+            assert today._run("job", flaky) is False
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert today._run("job", flaky) is False  # third in a row: now it's a real problem
+        errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert len(errors) == 1 and "3 times in a row" in errors[0].getMessage()
+        assert today._run("job", lambda: None) is True
+    assert today._fails["job"] == 0 and calls["n"] == 3
+    assert any("recovered" in r.getMessage() for r in caplog.records)

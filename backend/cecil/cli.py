@@ -49,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # yfinance logs every empty download as ERROR (4 lines per dead symbol, every 10 min).
+    # Callers already turn failures into DataError / warnings with context, so mute it.
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
     from cecil import auth, db
     from cecil.config import get_settings, web_link

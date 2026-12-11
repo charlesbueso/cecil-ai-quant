@@ -593,7 +593,7 @@ async function raw(
   try {
     res = await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch (err) {
-    if ((err as Error)?.name === "AbortError") throw err;
+    if ((err as Error)?.name === "AbortError" || (err as Error)?.name === "TimeoutError") throw err;
     throw new OfflineError();
   }
   if (!res.ok) {
@@ -769,6 +769,7 @@ export const api = {
     return json<{ id: string; mime: string; size: number }>("/api/uploads", {
       method: "POST",
       body: fd,
+      signal: AbortSignal.timeout(90_000), // never leave the composer spinning forever
     });
   },
   uploadBlob: (id: string) =>

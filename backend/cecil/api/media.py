@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
 import uuid
 
 import httpx
@@ -16,6 +17,12 @@ from cecil.llm.pricing import GROQ_WHISPER_USD_PER_HOUR
 log = logging.getLogger(__name__)
 
 MAX_IMAGE_SIDE = 1568  # larger images cost more tokens without helping
+# Decoding is what costs memory: a 50 MP phone photo is ~150 MB of pixels, and on the Pi Zero
+# (415 MB RAM) decoding that whole froze the machine until the hardware watchdog rebooted it.
+# JPEGs are decoded already scaled down (draft mode, any size is fine); other formats can't
+# be, so they're capped by pixel count. One image at a time keeps the peak predictable.
+MAX_DECODE_PIXELS = 24_000_000
+_decode_lock = threading.Lock()
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 AUDIO_TYPES = {"audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/m4a", "audio/x-m4a",
                "audio/wav", "audio/x-wav", "video/webm"}
@@ -32,12 +39,8 @@ def save_image(user_id: int, data: bytes, mime: str, name: str | None) -> dict:
         raise MediaError(f"Images must be under {s.max_upload_mb} MB.")
     if mime not in IMAGE_TYPES:
         raise MediaError("Please upload a JPEG, PNG, WebP or GIF image.")
-    try:
-        img = Image.open(io.BytesIO(data))
-        img = ImageOps.exif_transpose(img)  # respect phone rotation, then drop EXIF
-        img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
-    except Exception as exc:
-        raise MediaError("That file doesn't look like a valid image.") from exc
+    with _decode_lock:
+        img = _decode(data)
     has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
     out = io.BytesIO()
     if has_alpha:
@@ -53,6 +56,27 @@ def save_image(user_id: int, data: bytes, mime: str, name: str | None) -> dict:
                "VALUES (?,?,?,?,?,?)",
                (upload_id, user_id, "image", out_mime, len(blob), (name or "")[:120]))
     return {"id": upload_id, "mime": out_mime, "size": len(blob)}
+
+
+def _decode(data: bytes) -> Image.Image:
+    """Open, shrink to MAX_IMAGE_SIDE and fix the phone rotation, without ever holding the
+    full-size pixels of a big JPEG in memory."""
+    try:
+        img = Image.open(io.BytesIO(data))
+        w, h = img.size
+    except Exception as exc:
+        raise MediaError("That file doesn't look like a valid image.") from exc
+    if img.format == "JPEG":
+        img.draft("RGB", (MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))  # decode at 1/2, 1/4 or 1/8 size
+    elif w * h > MAX_DECODE_PIXELS:
+        raise MediaError("That image is too large. Please send a smaller one or a screenshot.")
+    try:
+        img.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+        return ImageOps.exif_transpose(img)  # respect phone rotation, then drop EXIF
+    except MediaError:
+        raise
+    except Exception as exc:
+        raise MediaError("That file doesn't look like a valid image.") from exc
 
 
 async def transcribe(user_id: int, data: bytes, mime: str, lang_hint: str | None) -> str:

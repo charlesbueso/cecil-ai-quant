@@ -1,6 +1,6 @@
 "use client";
 
-import { BellPlus, Newspaper, TrendingDown, TrendingUp } from "lucide-react";
+import { Archive, BellPlus, ChevronDown, Newspaper, TrendingDown, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type Alert } from "@/lib/api";
 import { useApp } from "../AppProvider";
@@ -38,12 +38,19 @@ export function AlertsSection({ focus }: { focus: number | null }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (focus && loaded) document.getElementById(`alert-${focus}`)?.scrollIntoView({ block: "center" });
-  }, [focus, loaded]);
-
   const active = alerts.filter((a) => a.status === "active");
-  const recent = alerts.filter((a) => a.status !== "active");
+  // Once an alert has fired (or run out) it's done: it moves to the archive, out of the way.
+  const archived = alerts.filter((a) => a.status !== "active");
+  // Closed unless the user opens it, or arrives from a fired alert's notification.
+  const [archiveToggle, setArchiveToggle] = useState<boolean | null>(null);
+  const showArchive = archiveToggle ?? (focus !== null && archived.some((a) => a.id === focus));
+
+  useEffect(() => {
+    if (!focus || !loaded) return;
+    requestAnimationFrame(() =>
+      document.getElementById(`alert-${focus}`)?.scrollIntoView({ block: "center" }),
+    );
+  }, [focus, loaded]);
   const needsPrice = kind !== "news";
   const ready = ticker.trim() && (!needsPrice || Number(price) > 0);
 
@@ -144,15 +151,40 @@ export function AlertsSection({ focus }: { focus: number | null }) {
 
       {!loaded ? (
         <div className="h-28 animate-pulse rounded-2xl bg-surface-2" />
-      ) : active.length || recent.length ? (
+      ) : active.length ? (
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {[...active, ...recent].map((a) => (
+          {active.map((a) => (
             <AlertCard key={a.id} alert={a} focused={focus === a.id} />
           ))}
         </div>
       ) : (
         <p className="text-sm text-muted">{c.empty}</p>
       )}
+
+      {loaded && archived.length ? (
+        <div className="space-y-3">
+          <button
+            type="button"
+            className="btn btn-quiet rounded-full px-3.5 py-1.5 text-sm"
+            aria-expanded={showArchive}
+            aria-controls="alerts-archive"
+            onClick={() => setArchiveToggle(!showArchive)}
+          >
+            <Archive size={15} /> {c.archived(archived.length)}
+            <ChevronDown size={15} className={`transition-transform ${showArchive ? "rotate-180" : ""}`} />
+          </button>
+          {showArchive ? (
+            <div id="alerts-archive" className="space-y-3">
+              <p className="text-xs text-muted">{c.archivedSub}</p>
+              <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                {archived.map((a) => (
+                  <AlertCard key={a.id} alert={a} focused={focus === a.id} />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

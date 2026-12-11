@@ -196,7 +196,7 @@ def _bars(tickers: list[str], since: datetime) -> dict[str, pd.DataFrame]:
         out = {}
         for t in tickers:
             try:
-                df = raw[t][["High", "Low", "Close"]].dropna()
+                df = raw[t][["Open", "High", "Low", "Close"]].dropna()
             except KeyError:
                 continue
             df.index = pd.to_datetime(df.index).tz_localize(None)
@@ -265,26 +265,31 @@ def monitor() -> int:
         entry_day = _ts(r["created_at"]).astimezone(NY).date()
         after = df[df.index.date > entry_day]
         last = float(df["Close"].iloc[-1])
-        status, close_price = "open", None
+        status, close_price, exit_day = "open", None, None
         best, worst = r["best_price"] or r["entry"], r["worst_price"] or r["entry"]
-        for _, bar in after.iterrows():
-            hi, lo = float(bar["High"]), float(bar["Low"])
+        for day, bar in after.iterrows():
+            op, hi, lo = float(bar["Open"]), float(bar["High"]), float(bar["Low"])
             best, worst = max(best, hi), min(worst, lo)
             if r["action"] != "buy" or not (r["target"] and r["stop"]):
                 continue
+            # The price it really traded at: a gap through the level fills at the open.
             if lo <= r["stop"]:
-                status, close_price = "stop", r["stop"]
+                status, close_price, exit_day = "stop", min(r["stop"], op), day
                 break
             if hi >= r["target"]:
-                status, close_price = "target", r["target"]
+                status, close_price, exit_day = "target", max(r["target"], op), day
                 break
         if status == "open" and now >= _ts(r["expires_at"]):
             status, close_price = "expired", last
         fields: dict[str, Any] = {"last_price": last, "best_price": best, "worst_price": worst,
                                   "checked_at": _iso(now)}
         if status != "open":
-            fields.update(status=status, close_price=close_price, closed_at=_iso(now),
-                          spy_close=spy_last)
+            # Compare with the S&P over the same days: its close on the exit day.
+            spy_exit = spy_last
+            if exit_day is not None and spy is not None and exit_day in spy.index:
+                spy_exit = float(spy.loc[exit_day, "Close"])
+            fields.update(status=status, close_price=round(close_price, 4), closed_at=_iso(now),
+                          spy_close=spy_exit)
         cols = ", ".join(f"{k} = ?" for k in fields)
         db.execute(f"UPDATE ideas SET {cols} WHERE id = ?", (*fields.values(), r["id"]))
         if r["kind"] == "follow":

@@ -1,12 +1,13 @@
 "use client";
 
-import { Bell, BellRing, CheckCheck, KeyRound, MessageSquareText, Newspaper, Sunrise, Target, TrendingUp } from "lucide-react";
+import { Bell, BellRing, CheckCheck, ExternalLink, KeyRound, MessageSquareText, Newspaper, Sunrise, Target, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { Shell } from "@/components/Shell";
 import { api, type Notification } from "@/lib/api";
 import { timeAgo } from "@/lib/i18n";
+import { isExternal, openLink } from "@/lib/links";
 
 export default function InboxPage() {
   return (
@@ -89,7 +90,7 @@ function Inbox() {
         handleError(err);
       }
     }
-    if (n.link) router.push(n.link);
+    if (n.link) openLink(n.link, router.push);
   }
 
   async function markAll() {
@@ -132,7 +133,15 @@ function Inbox() {
                     {n.body ? (
                       <p className="mt-0.5 line-clamp-2 text-sm text-muted">{n.body}</p>
                     ) : null}
-                    <p className="mt-1 text-xs text-muted">{timeAgo(n.created_at, lang)}</p>
+                    <p className="mt-1 flex items-center gap-1 text-xs text-muted">
+                      {timeAgo(n.created_at, lang)}
+                      {n.link && isExternal(n.link) ? (
+                        <>
+                          {" · "}
+                          <ExternalLink size={11} aria-hidden /> {lang === "es" ? "Abre la noticia" : "Opens the article"}
+                        </>
+                      ) : null}
+                    </p>
                   </div>
                   {!n.read_at ? (
                     <span className="mt-2 h-3 w-3 shrink-0 rounded-full border-2 border-line bg-red" aria-hidden />

@@ -20,13 +20,14 @@ import pandas as pd
 from cecil.tools.market import DataError, _cached, _r, clean_ticker, history
 
 # Liquid, well-known names across styles plus broad/sector ETFs. Big enough to find
-# real movers, small enough to download in one batch.
+# real movers, small enough to download in one batch. Names that stop trading get dropped
+# (ROKU: bought by Fox, Nov 2026); Today logs any symbol that returns no data once a day.
 UNIVERSE: tuple[str, ...] = (
     # mega / large-cap tech and growth
     "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AVGO", "AMD", "NFLX", "ORCL",
     "CRM", "ADBE", "INTC", "QCOM", "MU", "AMAT", "LRCX", "KLAC", "ASML", "TSM", "ARM", "ANET",
     "MRVL", "SMCI", "ON", "SHOP", "UBER", "ABNB", "PLTR", "SNOW", "CRWD", "PANW", "NET", "DDOG",
-    "ZS", "MDB", "COIN", "HOOD", "SOFI", "PYPL", "RBLX", "ROKU", "DKNG", "MSTR", "APP", "RDDT",
+    "ZS", "MDB", "COIN", "HOOD", "SOFI", "PYPL", "RBLX", "DKNG", "MSTR", "APP", "RDDT",
     # higher-volatility / international
     "RIVN", "LCID", "NIO", "BABA", "PDD", "JD", "SE", "MELI", "NU", "ENPH", "FSLR",
     # steady large caps

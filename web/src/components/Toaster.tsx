@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { openLink } from "@/lib/links";
 import { useApp } from "./AppProvider";
 
 export function Toaster() {
@@ -19,7 +20,7 @@ export function Toaster() {
           <button
             className="min-w-0 flex-1 text-left"
             onClick={() => {
-              if (toast.link) router.push(toast.link);
+              if (toast.link) openLink(toast.link, router.push);
               dismissToast(toast.id);
             }}
           >

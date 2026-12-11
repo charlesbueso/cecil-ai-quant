@@ -2,9 +2,10 @@
 
 - above / below: fires once when the price touches the level. Checked every few minutes on
   5-minute bars that start after the alert was made, so a touch between checks still counts.
-- news: announces new headlines about the company, batched, at most once every 2 hours.
-Alerts expire after 90 days. A fired alert links to My ideas, where one tap asks Cecil about it
-(nothing is spent until the user asks).
+- news: announces new headlines about the company, at most once every 2 hours, one
+  notification per headline (up to 3) that opens the article itself.
+Alerts expire after 90 days. A fired price alert links to My ideas, where one tap asks Cecil
+about it (nothing is spent until the user asks), and then moves to the archive there.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ KINDS = ("above", "below", "news")
 LIFETIME_DAYS = 90
 MAX_ACTIVE = 30  # per user
 NEWS_EVERY = timedelta(hours=2)
+NEWS_PER_BATCH = 3
 CHECK_EVERY_S = 180
 
 
@@ -171,7 +173,7 @@ def cancel_matching(user_id: int, ticker: str, kind: str | None = None) -> list[
 
 def for_user(user_id: int) -> list[dict[str, Any]]:
     rows = db.query("SELECT * FROM alerts WHERE user_id = ? AND (status = 'active' OR "
-                    "created_at >= ?) ORDER BY (status = 'active') DESC, "
+                    "COALESCE(triggered_at, created_at) >= ?) ORDER BY (status = 'active') DESC, "
                     "COALESCE(triggered_at, created_at) DESC LIMIT 100",
                     (user_id, _iso(_now() - timedelta(days=30))))
     return [public(r) for r in rows if r["status"] != "cancelled"]
@@ -267,6 +269,15 @@ def check_prices(now: datetime | None = None) -> int:
     return fired
 
 
+def article_link(article: dict[str, Any]) -> str | None:
+    """The article's own URL, if it's a plain web link (never javascript: or similar)."""
+    from urllib.parse import urlparse
+
+    url = (article.get("url") or "").strip()
+    u = urlparse(url)
+    return url if u.scheme in ("http", "https") and u.netloc and len(url) <= 2000 else None
+
+
 def _key(item: dict[str, Any]) -> str:
     return hashlib.sha256((item.get("url") or item.get("title") or "").encode()).hexdigest()[:16]
 
@@ -336,13 +347,12 @@ def check_news(now: datetime | None = None) -> int:
             continue
         user = _user(r["user_id"])
         if user:
-            es = (user.get("lang") or "es") == "es"
-            n = len(fresh)
-            title = (f"📰 {r['ticker']}: {n} noticia{'s' if n > 1 else ''} nueva{'s' if n > 1 else ''}"
-                     if es else f"📰 {r['ticker']}: {n} new headline{'s' if n > 1 else ''}")
-            body = "\n".join(f"• {a['title']}" + (f" ({a['publisher']})" if a.get("publisher") else "")
-                             for a in fresh[:3])
-            notifications.notify(r["user_id"], "news", title, body, f"/ideas/?alert={r['id']}")
+            # One notification per headline, opening the article itself (newest last so it
+            # lands on top of the inbox). Capped so a busy news day can't flood the phone.
+            for a in reversed(fresh[:NEWS_PER_BATCH]):
+                pub = f" · {a['publisher']}" if a.get("publisher") else ""
+                notifications.notify(r["user_id"], "news", f"📰 {r['ticker']}: {a['title']}"[:200],
+                                     pub.lstrip(" ·"), article_link(a) or f"/ideas/?alert={r['id']}")
             sent += 1
         keys = list(dict.fromkeys([*(_key(a) for a in fresh), *json.loads(r["seen_news"] or "[]")]))
         db.execute("UPDATE alerts SET seen_news = ?, last_news_at = ?, checked_at = ?, "
@@ -370,6 +380,9 @@ def _crypto_active() -> bool:
 
 
 def _loop() -> None:
+    from cecil.tools.market import wait_for_network
+
+    wait_for_network()
     last_slow = 0.0
     while True:
         now = _now()

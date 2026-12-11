@@ -112,24 +112,40 @@ def test_expiry(make_user, px):
 # ── News ─────────────────────────────────────────────────────────────
 
 
-def test_news_only_announces_new_headlines_batched(make_user, px, monkeypatch):
-    feed = [{"title": "Old story", "url": "u0", "publisher": "Reuters"}]
+def test_news_only_announces_new_headlines_one_per_article(make_user, px, monkeypatch):
+    feed = [{"title": "Old story", "url": "https://x.com/0", "publisher": "Reuters"}]
     monkeypatch.setattr(alerts, "_news_items", lambda t: list(feed))
     uid = make_user()
     alerts.create(uid, ticker="SNOW", kind="news")
     assert alerts.check_news() == 0  # what existed at creation is not news
     feed[:0] = [
-        {"title": "SNOW beats", "url": "u1", "publisher": "CNBC"},
-        {"title": "SNOW guides up", "url": "u2", "publisher": None},
+        {"title": "SNOW beats", "url": "https://cnbc.com/1", "publisher": "CNBC"},
+        {"title": "SNOW guides up", "url": "javascript:alert(1)", "publisher": None},
     ]
     assert alerts.check_news() == 1
-    n = notes(uid)[0]
-    assert n["kind"] == "news" and n["title"] == "📰 SNOW: 2 noticias nuevas"
-    assert "• SNOW beats (CNBC)" in n["body"] and "Old story" not in n["body"]
-    feed.insert(0, {"title": "Another", "url": "u3"})
+    ns = notes(uid)
+    assert [n["kind"] for n in ns] == ["news", "news"]
+    # Newest headline is inserted last, so it sits on top of the inbox.
+    assert ns[1]["title"] == "📰 SNOW: SNOW beats" and ns[1]["body"] == "CNBC"
+    assert ns[1]["link"] == "https://cnbc.com/1"  # tapping opens the article itself
+    alert_id = db.query_one("SELECT id FROM alerts")["id"]
+    assert ns[0]["link"] == f"/ideas/?alert={alert_id}"  # unsafe URL: falls back to the alert
+    assert not any("Old story" in n["title"] for n in ns)
+    feed.insert(0, {"title": "Another", "url": "https://x.com/3"})
     assert alerts.check_news() == 0  # throttled: at most every 2 hours
     assert alerts.check_news(datetime.now(UTC) + timedelta(hours=3)) == 1
-    assert "Another" in notes(uid)[1]["body"]
+    assert notes(uid)[2]["title"] == "📰 SNOW: Another"
+
+
+def test_news_batch_is_capped(make_user, px, monkeypatch):
+    feed: list[dict] = []
+    monkeypatch.setattr(alerts, "_news_items", lambda t: list(feed))
+    uid = make_user()
+    alerts.create(uid, ticker="SNOW", kind="news")
+    feed[:] = [{"title": f"SNOW story {i}", "url": f"https://x.com/{i}"} for i in range(7)]
+    assert alerts.check_news() == 1
+    assert len(notes(uid)) == alerts.NEWS_PER_BATCH
+    assert db.query_one("SELECT news_count FROM alerts")["news_count"] == 7
 
 
 def test_only_headlines_about_the_company_count():

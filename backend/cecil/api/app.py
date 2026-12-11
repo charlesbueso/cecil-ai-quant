@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -427,8 +428,9 @@ async def chat(body: ChatBody, user: dict = Depends(current_user)) -> StreamingR
 async def upload(file: UploadFile = File(...), user: dict = Depends(current_user)) -> dict:
     security.check_media(user)
     data = await file.read(security.MAX_BODY_BYTES + 1)  # bounded: never buffer more
-    try:
-        return media.save_image(user["id"], data, file.content_type or "", file.filename)
+    try:  # off the event loop: decoding takes seconds on the Pi and must not stall everyone
+        return await run_in_threadpool(media.save_image, user["id"], data,
+                                       file.content_type or "", file.filename)
     except media.MediaError as exc:
         raise _bad(exc) from exc
 

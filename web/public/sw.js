@@ -26,7 +26,13 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data && event.notification.data.url) || "/inbox/", self.location.origin).href;
+  const target = new URL((event.notification.data && event.notification.data.url) || "/inbox/", self.location.origin);
+  const url = target.href;
+  // News alerts point at the article itself: open it on its own, never navigate Cecil away.
+  if (target.origin !== self.location.origin) {
+    if (target.protocol === "https:" || target.protocol === "http:") event.waitUntil(self.clients.openWindow(url));
+    return;
+  }
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
       for (const w of wins) {

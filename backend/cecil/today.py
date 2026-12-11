@@ -73,6 +73,11 @@ _state: dict[str, Any] = {"pulse": [], "movers": {"up": [], "down": []}, "news":
                           "setups": None, "updated_at": None, "setups_at": None}
 _lock = threading.Lock()
 _started = False
+# Market data hiccups are normal (Yahoo throttles, Wi-Fi blips). A job logs ERROR - which
+# becomes an owner inbox alert - only once it has failed this many times in a row (~30 min).
+FAILS_BEFORE_ALERT = 3
+_fails: dict[str, int] = {}
+_missing_day: str | None = None
 
 
 def _now() -> str:
@@ -118,6 +123,8 @@ def _refresh_fast() -> None:
             continue
         moves.append({"ticker": t, "last": round(float(s.iloc[-1]), 2),
                       "change_pct": round((float(s.iloc[-1]) / float(s.iloc[-2]) - 1) * 100, 2)})
+    _report_missing([sym for sym, *_ in PULSE if _series(raw, sym) is None]
+                    + [t for t in odds.UNIVERSE if t not in _ETFS and _series(raw, t) is None])
     moves.sort(key=lambda m: m["change_pct"])
     movers = {"up": list(reversed(moves[-5:])), "down": moves[:5]}
 
@@ -135,6 +142,45 @@ def _refresh_fast() -> None:
 
     with _lock:
         _state.update(pulse=pulse, movers=movers, news=news[:8], updated_at=_now())
+
+
+def _report_missing(syms: list[str]) -> None:
+    """A symbol with no data for a day is usually delisted or renamed: say so once a day."""
+    global _missing_day
+    day = datetime.now(UTC).strftime("%Y-%m-%d")
+    if syms and _missing_day != day:
+        _missing_day = day
+        log.warning("today: no market data for %s (delisted or renamed?)", ", ".join(syms))
+
+
+def _run(name: str, fn) -> bool:
+    """Run one background job; quiet about one-off failures, loud about persistent ones."""
+    try:
+        fn()
+    except Exception as exc:
+        n = _fails[name] = _fails.get(name, 0) + 1
+        if n == FAILS_BEFORE_ALERT or (n > FAILS_BEFORE_ALERT and n % 18 == 0):
+            log.exception("%s failed %d times in a row", name, n)
+        else:
+            log.warning("%s failed (attempt %d, will retry): %s: %s", name, n,
+                        type(exc).__name__, exc)
+        return False
+    if _fails.get(name):
+        log.info("%s recovered after %d failed attempts", name, _fails[name])
+    _fails[name] = 0
+    return True
+
+
+def _monitor_ideas() -> None:
+    from cecil import ideas
+
+    ideas.monitor()
+
+
+def _send_brief() -> None:
+    from cecil import brief
+
+    brief.maybe_send()
 
 
 def _refresh_setups() -> None:
@@ -159,30 +205,16 @@ def _refresh_setups() -> None:
 
 
 def _loop() -> None:
+    if not market.wait_for_network():
+        log.warning("today: no DNS after 3 minutes; starting anyway")
     last_setups = 0.0
     while True:
-        try:
-            _refresh_fast()
-        except Exception:
-            log.exception("today: fast refresh failed")
-        try:
-            from cecil import ideas
-
-            ideas.monitor()
-        except Exception:
-            log.exception("ideas: monitor failed")
-        try:
-            from cecil import brief
-
-            brief.maybe_send()
-        except Exception:
-            log.exception("brief: failed")
+        _run("today: fast refresh", _refresh_fast)
+        _run("ideas: monitor", _monitor_ideas)
+        _run("brief", _send_brief)
         if time.monotonic() - last_setups > 6 * 3600 or _state["setups"] is None:
-            try:
-                _refresh_setups()
+            if _run("today: setups refresh", _refresh_setups):
                 last_setups = time.monotonic()
-            except Exception:
-                log.exception("today: setups refresh failed")
         time.sleep(600)
 
 

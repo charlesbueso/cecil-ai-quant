@@ -12,6 +12,31 @@ interface Pending {
   id: string | null; // null while uploading
 }
 
+const MAX_SIDE = 1568; // the server's limit too: bigger costs more tokens without helping
+
+/** Shrink a photo on the device before uploading: a 50 MP phone photo becomes ~300 KB, so it
+ *  uploads fast on mobile data and the Pi never has to decode the full-size image. */
+async function shrink(file: File): Promise<File> {
+  if (file.type === "image/gif" || file.size < 400_000) return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")?.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const type = file.type === "image/png" ? "image/png" : "image/jpeg"; // PNG keeps transparency
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], `image.${type === "image/png" ? "png" : "jpg"}`, { type });
+  } catch {
+    return file; // a format the browser can't draw (e.g. HEIC): the server handles it
+  }
+}
+
 export interface SendPayload {
   text: string;
   attachments: string[];
@@ -50,19 +75,22 @@ export function Composer({
   }, [autoFocus]);
 
   async function addFiles(files: Iterable<File>) {
+    let count = images.length;
     for (const file of files) {
       if (!file.type.startsWith("image/")) continue;
-      if (images.length >= 6) break;
+      if (count >= 6) break;
+      count += 1;
       const key = crypto.randomUUID();
       const preview = URL.createObjectURL(file);
       setImages((xs) => [...xs, { key, preview, id: null }]);
       try {
-        const up = await api.upload(file);
+        const up = await api.upload(await shrink(file));
         primeImage(up.id, preview);
         setImages((xs) => xs.map((x) => (x.key === key ? { ...x, id: up.id } : x)));
       } catch (err) {
         setImages((xs) => xs.filter((x) => x.key !== key));
-        handleError(err);
+        if ((err as Error)?.name === "TimeoutError") pushToast({ title: t.uploadSlow });
+        else handleError(err);
       }
     }
   }

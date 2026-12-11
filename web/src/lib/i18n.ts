@@ -88,6 +88,7 @@ const en = {
   disclaimerShort: "Research, not financial advice.",
   cost: (usd: number) => `$${usd.toFixed(usd < 0.01 ? 4 : 3)}`,
   micDenied: "I couldn't use the microphone. Check your browser's permission.",
+  uploadSlow: "The image took too long to upload. Check your connection and try again.",
   somethingWrong: "Something went wrong. Please try again.",
 
   // Inbox
@@ -243,6 +244,7 @@ const es: Dict = {
   disclaimerShort: "Investigación, no asesoría financiera.",
   cost: (usd: number) => `$${usd.toFixed(usd < 0.01 ? 4 : 3)}`,
   micDenied: "No pude usar el micrófono. Revisa el permiso de tu navegador.",
+  uploadSlow: "La imagen tardó demasiado en subir. Revisa tu conexión e inténtalo de nuevo.",
   somethingWrong: "Algo salió mal. Por favor intenta de nuevo.",
 
   inboxEmpty: "Nada por aquí todavía. Aquí llegarán alertas y respuestas terminadas.",

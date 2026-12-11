@@ -13,8 +13,16 @@ from cecil.tools import odds
 def series(closes, spread=0.0):
     idx = pd.bdate_range("2026-01-01", periods=len(closes))
     c = np.array(closes, float)
+    o = np.concatenate([c[:1], c[:-1]])  # opens at the previous close: no gaps
     return pd.DataFrame(
-        {"High": c * (1 + spread), "Low": c * (1 - spread), "Close": c, "Volume": 1e7}, index=idx
+        {
+            "Open": o,
+            "High": np.maximum(o, c) * (1 + spread),
+            "Low": np.minimum(o, c) * (1 - spread),
+            "Close": c,
+            "Volume": 1e7,
+        },
+        index=idx,
     )
 
 
@@ -86,6 +94,20 @@ def test_monitor_stop_and_halfway(make_user, monkeypatch):
     _bars(monkeypatch, [100, 106, 90, 90])
     ideas.monitor()
     assert db.query_one("SELECT status FROM ideas WHERE id = ?", (i["id"],))["status"] == "stop"
+
+
+def test_monitor_gap_through_stop_fills_at_the_open(make_user, monkeypatch):
+    """A stock that opens below the stop exits at the open, not at the (better) stop price."""
+    make_user()
+    df = series([100, 101, 88, 87])
+    df.loc[df.index[2], ["Open", "High", "Low"]] = [89.0, 89.5, 87.5]  # gapped from 101 to 89
+    spy = series([400, 401, 390, 395])
+    monkeypatch.setattr(ideas, "_bars", lambda tickers, since: {"MU": df, "SPY": spy})
+    uid, i = _follow(monkeypatch)
+    ideas.monitor()
+    row = db.query_one("SELECT status, close_price, spy_close FROM ideas WHERE id = ?", (i["id"],))
+    assert row["status"] == "stop" and row["close_price"] == 89.0
+    assert row["spy_close"] == 390.0  # the S&P on the exit day, not the latest close
 
 
 def test_monitor_expiry(make_user, monkeypatch):

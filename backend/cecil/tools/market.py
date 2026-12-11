@@ -29,6 +29,22 @@ class DataError(Exception):
     """Market data couldn't be fetched; message is safe to show the model."""
 
 
+def wait_for_network(host: str = "query1.finance.yahoo.com", timeout_s: float = 180) -> bool:
+    """Block until DNS resolves (or give up). At boot the Pi reaches network-online before
+    Tailscale's DNS (100.100.100.100) answers, and every first download used to fail."""
+    import socket
+
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            socket.getaddrinfo(host, 443)
+            return True
+        except OSError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(5)
+
+
 def clean_ticker(raw: str) -> str:
     t = (raw or "").strip().upper().replace(" ", "")
     if not _TICKER_RE.match(t):

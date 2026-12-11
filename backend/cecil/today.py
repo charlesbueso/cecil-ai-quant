@@ -205,8 +205,7 @@ def _refresh_setups() -> None:
 def _refresh_store() -> None:
     from cecil import marketstore
 
-    if marketstore.due():
-        marketstore.refresh()
+    if marketstore.due() and marketstore.refresh_in_child():
         with _lock:
             _state["setups_day"] = None  # new prices: pick again
 

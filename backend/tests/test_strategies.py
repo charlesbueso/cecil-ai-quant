@@ -131,3 +131,20 @@ def test_describe_source_names_the_strategy_and_its_rules():
     assert "hot streak" in strategies.describe_source("today")
     assert strategies.describe_source("chat") == "a plan Cecil made in a chat"
     assert strategies.describe_source("today:nope") == "added by the user"
+
+
+def test_store_refresh_runs_in_a_child_and_waits_for_memory(monkeypatch):
+    calls = []
+    monkeypatch.setattr(marketstore, "mem_available_mb", lambda: 100)
+    monkeypatch.setattr(marketstore.subprocess, "run", lambda *a, **k: calls.append(a))
+    assert marketstore.refresh_in_child() is False and not calls  # Pi short of memory: wait
+
+    class Done:
+        returncode, stdout, stderr = 0, "540 tickers x 560 days\n", ""
+
+    monkeypatch.setattr(marketstore, "mem_available_mb", lambda: 300)
+    monkeypatch.setattr(marketstore.subprocess, "run", lambda *a, **k: calls.append(a) or Done())
+    monkeypatch.setattr(marketstore, "_load_disk", lambda: "fresh")
+    assert marketstore.refresh_in_child() is True
+    assert calls[0][0][1:] == ["-m", "cecil.marketstore"] and marketstore.get() == "fresh"
+    marketstore._store = None

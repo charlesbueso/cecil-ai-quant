@@ -3,8 +3,11 @@
 Strategies scan hundreds of stocks; downloading them all at once is what a 512 MB Pi can't
 afford. So:
 - prices live as float32 arrays (days x tickers) in $CECIL_DATA_DIR/cache/market.npz (~7 MB);
-- updates download 40 tickers at a time (a few MB each), the first time ~2.2 years, after
-  that only the last month, merged in (Yahoo revises recent bars);
+- updates download 20 tickers at a time, one request after another (no thread fan-out), the
+  first time ~2.2 years, after that only the last month, merged in (Yahoo revises recent bars);
+- the service runs a refresh in a separate, low-priority process (refresh_in_child), so
+  whatever the download allocates is returned to the system when it exits, and it is skipped
+  while the Pi is short of memory. Doing it in-process once froze the Zero (2026-12-11);
 - a refresh runs once a day after the US close; readers get the last good copy meanwhile.
 """
 
@@ -13,6 +16,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess  # noqa: S404 - runs our own module with our own interpreter
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -29,7 +34,9 @@ import pandas as pd
 log = logging.getLogger(__name__)
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
 DAYS_KEPT = 560  # ~2.2 years: the 2-year hit rates need 504 + horizon days
-CHUNK = 40
+CHUNK = 20
+MIN_FREE_MB = 150  # MemAvailable needed to start a refresh
+CHILD_TIMEOUT_S = 1800
 NY = ZoneInfo("America/New_York")
 
 
@@ -103,7 +110,7 @@ def _download(tickers: list[str], period: str) -> dict[str, pd.DataFrame]:
     import yfinance as yf
 
     raw = yf.download(tickers, period=period, interval="1d", auto_adjust=True,
-                      group_by="ticker", threads=True, progress=False)
+                      group_by="ticker", threads=False, progress=False)
     out = {}
     for t in tickers:
         try:
@@ -193,3 +200,42 @@ def refresh(force: bool = False) -> Store:
         log.info("market store: %d tickers x %d days (%d failed)", len(tickers), len(store.dates),
                  failed)
         return store
+
+
+def mem_available_mb() -> int | None:
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except OSError:
+        return None  # not Linux (dev PC): no guard
+    return None
+
+
+def refresh_in_child() -> bool:
+    """Run refresh() in a niced child process, then load its result. False if skipped."""
+    global _store
+    free = mem_available_mb()
+    if free is not None and free < MIN_FREE_MB:
+        log.info("market store: only %d MB free, refresh postponed", free)
+        return False
+    nice = (lambda: os.nice(10)) if hasattr(os, "nice") else None  # noqa: E731
+    r = subprocess.run([sys.executable, "-m", "cecil.marketstore"], preexec_fn=nice,  # noqa: S603, PLW1509
+                       capture_output=True, text=True, timeout=CHILD_TIMEOUT_S, check=False)
+    if r.returncode != 0:
+        raise RuntimeError(f"market store child failed ({r.returncode}): {r.stderr[-500:]}")
+    with _lock:
+        _store = _load_disk()
+    from cecil.tools import market
+
+    market.forget("universe", "odds-base")
+    log.info("market store: %s", (r.stdout.strip().splitlines() or ["refreshed"])[-1])
+    return True
+
+
+if __name__ == "__main__":  # the child of refresh_in_child
+    logging.basicConfig(level=logging.WARNING)
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)
+    st = refresh()
+    print(f"{len(st.tickers)} tickers x {len(st.dates)} days")

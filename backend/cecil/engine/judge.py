@@ -30,6 +30,8 @@ class JudgeDecision(BaseModel):
     reason: str = Field(description="One short sentence explaining the route.")
 
 
+CLARIFY_MAX_WORDS = 6  # longer messages always carry a subject worth answering
+
 ESTIMATED_COST_USD = {"instant": 0.005, "quick": 0.03, "analysis": 0.09, "deep_dive": 0.60,
                       "clarify": 0.0}
 
@@ -66,7 +68,10 @@ async def decide(*, user_id: int, conversation_id: int | None, recent: list[tupl
         if resp.stop_reason == "refusal" or resp.parsed_output is None:
             raise ValueError(f"judge stop_reason={resp.stop_reason}")
         d = resp.parsed_output
-        if d.route == "clarify" and (not d.clarify_question or not d.clarify_options):
+        if d.route == "clarify" and (not d.clarify_question or not d.clarify_options
+                                     or any(t for _, t in recent)
+                                     or len(new_message.split()) > CLARIFY_MAX_WORDS):
+            # a question with a subject, or mid-conversation: answer it (the judge over-asks)
             d.route = "quick"
         if d.wants_picks and d.route in ("clarify", "instant", "quick"):
             d.route = "analysis"  # picks always get the real treatment, never a question

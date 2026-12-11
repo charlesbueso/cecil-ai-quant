@@ -346,16 +346,31 @@ export interface Mover {
   change_pct: number;
 }
 
+export type StrategyId = "momentum" | "streak" | "highs" | "rebound";
+
 export interface Setup {
   ticker: string;
+  name: string | null;
   entry: number;
   target: number;
   stop: number;
+  up_pct: number;
+  down_pct: number;
+  days: number;
+  /** streak: honest estimate for this stock; others: the strategy's backtested target-first rate */
   win_pct: number;
-  stop_pct: number;
-  recent_win_pct: number;
-  ev_pct: number;
-  trend_20d_pct: number;
+  /** the number that put it on the list: mom_12_1_pct, from_high_pct, ret5_pct or history_pct */
+  signal: Partial<Record<"mom_12_1_pct" | "from_high_pct" | "ret5_pct" | "history_pct", number>>;
+}
+
+export interface TodaySetups {
+  strategy: StrategyId;
+  experimental: boolean;
+  horizon_days: number;
+  items: Setup[];
+  backtest: { avg_pct: number; any_pct: number; target_pct: number; stop_pct: number; trades: number; period: string };
+  /** today's strategy first, then the coming days' */
+  rotation: StrategyId[];
 }
 
 export interface Headline {
@@ -373,12 +388,7 @@ export interface Today {
   pulse: PulseItem[];
   movers: { up: Mover[]; down: Mover[] };
   news: Headline[];
-  setups: {
-    horizon_days: number;
-    target_pct: number;
-    stop_pct: number;
-    items: Setup[];
-  } | null;
+  setups: TodaySetups | null;
   tip: string;
   fx_usdmxn: number | null;
 }
@@ -804,7 +814,7 @@ export const api = {
     stop?: number;
     horizon_days?: number;
     win_pct?: number | null;
-    source?: "today" | "chat" | "manual";
+    source?: "today" | `today:${StrategyId}` | "chat" | "manual";
   }) => json<Idea>("/api/ideas/follow", { method: "POST", body: body(data) }),
   unfollowIdea: (id: number) =>
     json<{ status: string }>(`/api/ideas/${id}`, { method: "DELETE" }),

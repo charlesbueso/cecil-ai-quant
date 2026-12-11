@@ -466,7 +466,8 @@ class FollowBody(BaseModel):
     stop: float | None = None
     horizon_days: int = Field(default=10, ge=2, le=260)
     win_pct: float | None = None
-    source: Literal["today", "chat", "manual"] = "today"
+    # "today:<strategy>" for Today's ideas, so Cecil knows which rules picked it
+    source: str = Field(default="today", pattern=r"^(today(:[a-z]{2,20})?|chat|manual)$")
 
 
 @app.get("/api/ideas")

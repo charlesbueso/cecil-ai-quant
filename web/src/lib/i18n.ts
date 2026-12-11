@@ -137,16 +137,17 @@ const en = {
   marketPulse: "Market pulse",
   pulseAsk: (label: string) => `How is the ${label} doing today, and why?`,
   todaysIdeas: "Today's ideas",
-  ideasSub: (t: number, s: number, d: number) =>
-    `Stocks that most often reached +${t}% before falling ${s}% within ${d} trading days.`,
+  experimental: "experimental",
+  nextStrategies: "Next days:",
+  planLine: (t: number, s: number, d: number) => `Plan: +${t}% / −${s}% in ${d} trading days`,
   odds: "odds",
   oddsLong: (t: number, s: number) => `estimated chance of +${t}% before −${s}%`,
   entry: "Entry",
   target: "Target",
   stop: "Stop",
   seePlan: "See the plan",
-  planAsk: (tk: string, t: number, s: number) =>
-    `Give me the full plan for ${tk}: entry, target +${t}%, stop -${s}%, two weeks. Is it a buy today?`,
+  planAsk: (tk: string, t: number, s: number, d: number, strategy: string) =>
+    `Give me the full plan for ${tk} from today's "${strategy}" strategy: entry, target +${t}%, stop -${s}%, ${d} trading days. Is it a buy today?`,
   whatMoved: "What moved today",
   gainers: "Up",
   losers: "Down",
@@ -289,16 +290,17 @@ const es: Dict = {
   marketPulse: "Pulso del mercado",
   pulseAsk: (label: string) => `¿Cómo va el ${label} hoy y por qué?`,
   todaysIdeas: "Las ideas de hoy",
-  ideasSub: (t: number, s: number, d: number) =>
-    `Las acciones que más seguido llegaron a +${t}% antes de caer ${s}% en ${d} días hábiles.`,
+  experimental: "experimental",
+  nextStrategies: "Próximos días:",
+  planLine: (t: number, s: number, d: number) => `Plan: +${t}% / −${s}% en ${d} días hábiles`,
   odds: "probabilidad",
   oddsLong: (t: number, s: number) => `probabilidad estimada de +${t}% antes que −${s}%`,
   entry: "Entrada",
   target: "Objetivo",
   stop: "Stop",
   seePlan: "Ver el plan",
-  planAsk: (tk: string, t: number, s: number) =>
-    `Dame el plan completo para ${tk}: entrada, objetivo +${t}%, stop -${s}%, dos semanas. ¿Se compra hoy?`,
+  planAsk: (tk: string, t: number, s: number, d: number, strategy: string) =>
+    `Dame el plan completo para ${tk} de la estrategia de hoy, "${strategy}": entrada, objetivo +${t}%, stop -${s}%, ${d} días hábiles. ¿Se compra hoy?`,
   whatMoved: "Lo que se movió hoy",
   gainers: "Suben",
   losers: "Bajan",

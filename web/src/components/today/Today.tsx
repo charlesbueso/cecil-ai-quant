@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownRight, ArrowUpRight, ExternalLink, MessageCircle, Sparkles } from "lucide-react";
-import type { Headline, Mover, PulseItem, Setup } from "@/lib/api";
+import type { Headline, Mover, PulseItem, Setup, TodaySetups } from "@/lib/api";
 import { timeAgo } from "@/lib/i18n";
 import { useMoney } from "@/lib/money";
 import { useDark } from "@/lib/useDark";
@@ -11,6 +11,7 @@ import { Logo } from "../Logo";
 import { BellRing, Check } from "lucide-react";
 import { IdeaProgress } from "../ideas/IdeaProgress";
 import { useIdeas } from "../ideas/useIdeas";
+import { backtestLine, strategyCopy } from "./strategies";
 import { useToday } from "./useToday";
 
 const STAMP_COLORS = ["bg-yellow", "bg-pink", "bg-sky"];
@@ -56,13 +57,7 @@ export function Today({ onAsk }: { onAsk: (text: string) => void }) {
         <div className="space-y-7 xl:grid xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:gap-7 xl:space-y-0">
           <div className="min-w-0 space-y-7">
             {data.setups?.items.length ? (
-              <Ideas
-                items={data.setups.items}
-                target={data.setups.target_pct}
-                stop={data.setups.stop_pct}
-                days={data.setups.horizon_days}
-                onAsk={onAsk}
-              />
+              <Ideas setups={data.setups} onAsk={onAsk} />
             ) : null}
             {data.news.length ? <News items={data.news} onAsk={onAsk} /> : null}
           </div>
@@ -227,37 +222,52 @@ export function Pulse({
 // ── Today's ideas ────────────────────────────────────────────────────
 
 export function Ideas({
-  items,
-  target,
-  stop,
-  days,
+  setups,
   onAsk,
   compact = false,
 }: {
-  items: Setup[];
-  target: number;
-  stop: number;
-  days: number;
+  setups: TodaySetups;
   onAsk: (q: string) => void;
   compact?: boolean;
 }) {
   const { t, lang } = useApp();
   const money = useMoney();
   const { ideas, follow } = useIdeas();
+  const copy = strategyCopy(lang);
+  const st = copy[setups.strategy];
+  const items = setups.items;
   const isFollowed = (tk: string) => ideas.some((i) => i.status === "open" && i.ticker === tk);
   const followSetup = (s: Setup) =>
-    void follow({ ticker: s.ticker, entry: s.entry, target: s.target, stop: s.stop, horizon_days: days, win_pct: s.win_pct, source: "today" });
+    void follow({
+      ticker: s.ticker,
+      entry: s.entry,
+      target: s.target,
+      stop: s.stop,
+      horizon_days: s.days,
+      win_pct: s.win_pct,
+      source: `today:${setups.strategy}`,
+    });
+  const ask = (s: Setup) => onAsk(t.planAsk(s.ticker, s.up_pct, s.down_pct, s.days, st.name));
   const followLabel = lang === "es" ? "Seguir" : "Follow";
   const followingLabel = lang === "es" ? "Siguiendo" : "Following";
+  const experimental = setups.experimental ? (
+    <span className="rounded-full border-2 border-line bg-pink px-2 py-0.5 text-[0.65rem] font-black tracking-wide text-[#1b1714] uppercase">
+      {t.experimental}
+    </span>
+  ) : null;
+  const isStreak = setups.strategy === "streak";
   if (compact) {
     return (
       <section>
         <SectionTitle small>{t.todaysIdeas}</SectionTitle>
+        <p className="-mt-1.5 mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <span className="font-bold text-ink">{st.name}</span> {experimental}
+        </p>
         <ul className="space-y-2">
           {items.map((s, i) => (
             <li key={s.ticker}>
               <button
-                onClick={() => onAsk(t.planAsk(s.ticker, target, stop))}
+                onClick={() => ask(s)}
                 className="card flex w-full items-center gap-3 p-2.5 text-left transition-transform hover:-translate-y-0.5"
               >
                 <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border-2 border-line font-black text-[#1b1714] ${STAMP_COLORS[i % 3]}`}>
@@ -269,18 +279,33 @@ export function Ideas({
                     {money.main(s.entry)} → {money.main(s.target)} · stop {money.main(s.stop)}
                   </span>
                 </span>
-                <span className="font-display text-2xl font-black tabular-nums">{Math.round(s.win_pct)}%</span>
+                <span className="max-w-[40%] text-right text-xs font-bold tabular-nums">{st.signal(s)}</span>
               </button>
             </li>
           ))}
         </ul>
-        <p className="mt-1.5 text-xs text-muted">{t.oddsLong(target, stop)}</p>
       </section>
     );
   }
   return (
     <section data-tour="today-ideas">
-      <SectionTitle sub={t.ideasSub(target, stop, days)}>{t.todaysIdeas}</SectionTitle>
+      <SectionTitle>{t.todaysIdeas}</SectionTitle>
+      <div className="-mt-1.5 mb-3 space-y-1.5">
+        <p className="flex flex-wrap items-center gap-2">
+          <span className="font-display text-lg font-black">{st.name}</span>
+          {experimental}
+        </p>
+        <p className="text-sm text-muted">{st.why}</p>
+        <p className="text-xs text-muted">{backtestLine(setups, lang)}</p>
+        <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          {t.nextStrategies}
+          {setups.rotation.slice(1).map((id) => (
+            <span key={id} className="rounded-full border border-line px-2 py-0.5">
+              {copy[id].short}
+            </span>
+          ))}
+        </p>
+      </div>
       <div className="grid gap-4 sm:grid-cols-3">
         {items.map((s, i) => (
           <article key={s.ticker} className="card @container overflow-hidden">
@@ -292,8 +317,18 @@ export function Ideas({
             </div>
             <div className="space-y-3 p-4">
               <div>
-                <p className="font-display text-4xl leading-none font-black tabular-nums">{Math.round(s.win_pct)}%</p>
-                <p className="mt-1 text-xs text-muted">{t.oddsLong(target, stop)}</p>
+                {isStreak ? (
+                  <>
+                    <p className="font-display text-4xl leading-none font-black tabular-nums">{Math.round(s.win_pct)}%</p>
+                    <p className="mt-1 text-xs text-muted">{t.oddsLong(s.up_pct, s.down_pct)}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-display text-2xl leading-tight font-black tabular-nums">{st.signal(s)}</p>
+                    <p className="mt-1 text-xs text-muted tabular-nums">{t.planLine(s.up_pct, s.down_pct, s.days)}</p>
+                  </>
+                )}
+                {s.name ? <p className="mt-0.5 truncate text-xs text-muted">{s.name}</p> : null}
               </div>
               <dl className="grid grid-cols-1 gap-1 text-xs @[17rem]:grid-cols-3 @[17rem]:text-center">
                 {[
@@ -316,7 +351,7 @@ export function Ideas({
                 ))}
               </dl>
               <div className="grid grid-cols-[1fr_auto] gap-2">
-                <button className="btn btn-primary text-sm" onClick={() => onAsk(t.planAsk(s.ticker, target, stop))}>
+                <button className="btn btn-primary text-sm" onClick={() => ask(s)}>
                   {t.seePlan}
                 </button>
                 {isFollowed(s.ticker) ? (
@@ -464,14 +499,7 @@ export function MarketRail({ onAsk }: { onAsk: (text: string) => void }) {
       <MyIdeasRail />
       <Pulse items={data.pulse} onAsk={onAsk} compact />
       {data.setups?.items.length ? (
-        <Ideas
-          items={data.setups.items}
-          target={data.setups.target_pct}
-          stop={data.setups.stop_pct}
-          days={data.setups.horizon_days}
-          onAsk={onAsk}
-          compact
-        />
+        <Ideas setups={data.setups} onAsk={onAsk} compact />
       ) : null}
       <Movers up={data.movers.up} down={data.movers.down} onAsk={onAsk} compact />
     </div>

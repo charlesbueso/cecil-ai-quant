@@ -71,6 +71,13 @@ def _cached(key: tuple[str, ...], ttl_s: float, fn, timeout_s: float = 20.0):
     return value
 
 
+def forget(*prefixes: str) -> None:
+    """Drop cached values whose key starts with any of these names (e.g. after new prices)."""
+    with _cache_lock:
+        for k in [k for k in _cache if k and k[0] in prefixes]:
+            _cache.pop(k, None)
+
+
 def _r(x: Any, nd: int = 2) -> float | None:
     try:
         f = float(x)

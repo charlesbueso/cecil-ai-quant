@@ -1,0 +1,2702 @@
+{
+"A": {
+"name": "Agilent Technologies",
+"sector": "Health Care",
+"added": "2000-06-05"
+},
+"AAPL": {
+"name": "Apple Inc.",
+"sector": "Information Technology",
+"added": "1982-11-30"
+},
+"ABBV": {
+"name": "AbbVie",
+"sector": "Health Care",
+"added": "2012-12-31"
+},
+"ABNB": {
+"name": "Airbnb",
+"sector": "Consumer Discretionary",
+"added": "2023-09-18"
+},
+"ABT": {
+"name": "Abbott Laboratories",
+"sector": "Health Care",
+"added": "1957-03-04"
+},
+"ACGL": {
+"name": "Arch Capital Group",
+"sector": "Financials",
+"added": "2022-11-01"
+},
+"ACN": {
+"name": "Accenture",
+"sector": "Information Technology",
+"added": "2011-07-06"
+},
+"ADBE": {
+"name": "Adobe Inc.",
+"sector": "Information Technology",
+"added": "1997-05-05"
+},
+"ADI": {
+"name": "Analog Devices",
+"sector": "Information Technology",
+"added": "1999-10-12"
+},
+"ADM": {
+"name": "Archer Daniels Midland",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"ADP": {
+"name": "Automatic Data Processing",
+"sector": "Industrials",
+"added": "1981-03-31"
+},
+"ADSK": {
+"name": "Autodesk",
+"sector": "Information Technology",
+"added": "1989-12-01"
+},
+"AEE": {
+"name": "Ameren",
+"sector": "Utilities",
+"added": "1991-09-19"
+},
+"AEP": {
+"name": "American Electric Power",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"AFL": {
+"name": "Aflac",
+"sector": "Financials",
+"added": "1999-05-28"
+},
+"AIG": {
+"name": "American International Group",
+"sector": "Financials",
+"added": "1980-03-31"
+},
+"AIZ": {
+"name": "Assurant",
+"sector": "Financials",
+"added": "2007-04-10"
+},
+"AJG": {
+"name": "Arthur J. Gallagher & Co.",
+"sector": "Financials",
+"added": "2016-05-31"
+},
+"AKAM": {
+"name": "Akamai Technologies",
+"sector": "Information Technology",
+"added": "2007-07-12"
+},
+"ALB": {
+"name": "Albemarle Corporation",
+"sector": "Materials",
+"added": "2016-07-01"
+},
+"ALGN": {
+"name": "Align Technology",
+"sector": "Health Care",
+"added": "2017-06-19"
+},
+"ALL": {
+"name": "Allstate",
+"sector": "Financials",
+"added": "1995-07-13"
+},
+"ALLE": {
+"name": "Allegion",
+"sector": "Industrials",
+"added": "2013-12-02"
+},
+"AMAT": {
+"name": "Applied Materials",
+"sector": "Information Technology",
+"added": "1995-03-16"
+},
+"AMCR": {
+"name": "Amcor",
+"sector": "Materials",
+"added": "2019-06-07"
+},
+"AMD": {
+"name": "Advanced Micro Devices",
+"sector": "Information Technology",
+"added": "2017-03-20"
+},
+"AME": {
+"name": "Ametek",
+"sector": "Industrials",
+"added": "2013-09-23"
+},
+"AMGN": {
+"name": "Amgen",
+"sector": "Health Care",
+"added": "1992-01-02"
+},
+"AMP": {
+"name": "Ameriprise Financial",
+"sector": "Financials",
+"added": "2005-10-03"
+},
+"AMT": {
+"name": "American Tower",
+"sector": "Real Estate",
+"added": "2007-11-19"
+},
+"AMX": {
+"name": "AMX",
+"sector": "Other",
+"added": ""
+},
+"AMZN": {
+"name": "Amazon",
+"sector": "Consumer Discretionary",
+"added": "2005-11-18"
+},
+"ANET": {
+"name": "Arista Networks",
+"sector": "Information Technology",
+"added": "2018-08-28"
+},
+"AON": {
+"name": "Aon plc",
+"sector": "Financials",
+"added": "1996-04-23"
+},
+"AOS": {
+"name": "A. O. Smith",
+"sector": "Industrials",
+"added": "2017-07-26"
+},
+"APA": {
+"name": "APA Corporation",
+"sector": "Energy",
+"added": "1997-07-28"
+},
+"APD": {
+"name": "Air Products",
+"sector": "Materials",
+"added": "1985-04-30"
+},
+"APH": {
+"name": "Amphenol",
+"sector": "Information Technology",
+"added": "2008-09-30"
+},
+"APO": {
+"name": "Apollo Global Management",
+"sector": "Financials",
+"added": "2024-12-23"
+},
+"APP": {
+"name": "AppLovin",
+"sector": "Communication Services",
+"added": "2025-09-22"
+},
+"APTV": {
+"name": "Aptiv",
+"sector": "Consumer Discretionary",
+"added": "2012-12-24"
+},
+"ARE": {
+"name": "Alexandria Real Estate Equities",
+"sector": "Real Estate",
+"added": "2017-03-20"
+},
+"ARES": {
+"name": "Ares Management",
+"sector": "Financials",
+"added": "2025-12-11"
+},
+"ARKK": {
+"name": "ARKK",
+"sector": "ETF",
+"added": ""
+},
+"ARM": {
+"name": "ARM",
+"sector": "Other",
+"added": ""
+},
+"ASML": {
+"name": "ASML",
+"sector": "Other",
+"added": ""
+},
+"ATO": {
+"name": "Atmos Energy",
+"sector": "Utilities",
+"added": "2019-02-15"
+},
+"AVGO": {
+"name": "Broadcom",
+"sector": "Information Technology",
+"added": "2014-05-08"
+},
+"AVY": {
+"name": "Avery Dennison",
+"sector": "Materials",
+"added": "1987-12-31"
+},
+"AWK": {
+"name": "American Water Works",
+"sector": "Utilities",
+"added": "2016-03-04"
+},
+"AXON": {
+"name": "Axon Enterprise",
+"sector": "Industrials",
+"added": "2023-05-04"
+},
+"AXP": {
+"name": "American Express",
+"sector": "Financials",
+"added": "1976-06-30"
+},
+"AZO": {
+"name": "AutoZone",
+"sector": "Consumer Discretionary",
+"added": "1997-01-02"
+},
+"BA": {
+"name": "Boeing",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"BABA": {
+"name": "BABA",
+"sector": "Other",
+"added": ""
+},
+"BAC": {
+"name": "Bank of America",
+"sector": "Financials",
+"added": "1976-06-30"
+},
+"BALL": {
+"name": "Ball Corporation",
+"sector": "Materials",
+"added": "1984-10-31"
+},
+"BAX": {
+"name": "Baxter International",
+"sector": "Health Care",
+"added": "1972-09-30"
+},
+"BBY": {
+"name": "Best Buy",
+"sector": "Consumer Discretionary",
+"added": "1999-06-29"
+},
+"BDX": {
+"name": "Becton Dickinson",
+"sector": "Health Care",
+"added": "1972-09-30"
+},
+"BE": {
+"name": "Bloom Energy",
+"sector": "Industrials",
+"added": "2026-09-21"
+},
+"BEN": {
+"name": "Franklin Resources",
+"sector": "Financials",
+"added": "1998-04-30"
+},
+"BF-B": {
+"name": "Brown–Forman",
+"sector": "Consumer Staples",
+"added": "1982-10-31"
+},
+"BG": {
+"name": "Bunge Global",
+"sector": "Consumer Staples",
+"added": "2023-03-15"
+},
+"BIIB": {
+"name": "Biogen",
+"sector": "Health Care",
+"added": "2003-11-13"
+},
+"BKNG": {
+"name": "Booking Holdings",
+"sector": "Consumer Discretionary",
+"added": "2009-11-06"
+},
+"BKR": {
+"name": "Baker Hughes",
+"sector": "Energy",
+"added": "2017-07-07"
+},
+"BLK": {
+"name": "BlackRock",
+"sector": "Financials",
+"added": "2011-04-04"
+},
+"BMY": {
+"name": "Bristol Myers Squibb",
+"sector": "Health Care",
+"added": "1957-03-04"
+},
+"BNY": {
+"name": "BNY Mellon",
+"sector": "Financials",
+"added": "1995-03-31"
+},
+"BR": {
+"name": "Broadridge Financial Solutions",
+"sector": "Industrials",
+"added": "2018-06-18"
+},
+"BRK-B": {
+"name": "Berkshire Hathaway",
+"sector": "Financials",
+"added": "2010-02-16"
+},
+"BRO": {
+"name": "Brown & Brown",
+"sector": "Financials",
+"added": "2021-09-20"
+},
+"BSX": {
+"name": "Boston Scientific",
+"sector": "Health Care",
+"added": "1995-02-24"
+},
+"BX": {
+"name": "Blackstone Inc.",
+"sector": "Financials",
+"added": "2023-09-18"
+},
+"BXP": {
+"name": "BXP, Inc.",
+"sector": "Real Estate",
+"added": "2006-04-03"
+},
+"C": {
+"name": "Citigroup",
+"sector": "Financials",
+"added": "1988-05-31"
+},
+"CAH": {
+"name": "Cardinal Health",
+"sector": "Health Care",
+"added": "1997-05-27"
+},
+"CARR": {
+"name": "Carrier Global",
+"sector": "Industrials",
+"added": "2020-04-03"
+},
+"CASY": {
+"name": "Casey's",
+"sector": "Consumer Staples",
+"added": "2026-04-09"
+},
+"CAT": {
+"name": "Caterpillar Inc.",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"CB": {
+"name": "Chubb Limited",
+"sector": "Financials",
+"added": "2010-07-15"
+},
+"CBOE": {
+"name": "Cboe Global Markets",
+"sector": "Financials",
+"added": "2017-03-01"
+},
+"CBRE": {
+"name": "CBRE Group",
+"sector": "Real Estate",
+"added": "2006-11-10"
+},
+"CCI": {
+"name": "Crown Castle",
+"sector": "Real Estate",
+"added": "2012-03-14"
+},
+"CCL": {
+"name": "Carnival Corporation",
+"sector": "Consumer Discretionary",
+"added": "1998-12-22"
+},
+"CDNS": {
+"name": "Cadence Design Systems",
+"sector": "Information Technology",
+"added": "2017-09-18"
+},
+"CDW": {
+"name": "CDW Corporation",
+"sector": "Information Technology",
+"added": "2019-09-23"
+},
+"CEG": {
+"name": "Constellation Energy",
+"sector": "Utilities",
+"added": "2022-02-02"
+},
+"CF": {
+"name": "CF Industries",
+"sector": "Materials",
+"added": "2008-08-27"
+},
+"CFG": {
+"name": "Citizens Financial Group",
+"sector": "Financials",
+"added": "2016-01-29"
+},
+"CHD": {
+"name": "Church & Dwight",
+"sector": "Consumer Staples",
+"added": "2015-12-29"
+},
+"CHRW": {
+"name": "C.H. Robinson",
+"sector": "Industrials",
+"added": "2007-03-02"
+},
+"CHTR": {
+"name": "Charter Communications",
+"sector": "Communication Services",
+"added": "2016-09-08"
+},
+"CI": {
+"name": "Cigna",
+"sector": "Health Care",
+"added": "1976-06-30"
+},
+"CIEN": {
+"name": "Ciena",
+"sector": "Information Technology",
+"added": "2026-02-09"
+},
+"CINF": {
+"name": "Cincinnati Financial",
+"sector": "Financials",
+"added": "1997-12-18"
+},
+"CL": {
+"name": "Colgate-Palmolive",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"CLX": {
+"name": "Clorox",
+"sector": "Consumer Staples",
+"added": "1969-03-31"
+},
+"CMCSA": {
+"name": "Comcast",
+"sector": "Communication Services",
+"added": "2002-11-19"
+},
+"CME": {
+"name": "CME Group",
+"sector": "Financials",
+"added": "2006-08-11"
+},
+"CMG": {
+"name": "Chipotle Mexican Grill",
+"sector": "Consumer Discretionary",
+"added": "2011-04-28"
+},
+"CMI": {
+"name": "Cummins",
+"sector": "Industrials",
+"added": "1965-03-31"
+},
+"CMS": {
+"name": "CMS Energy",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"CNC": {
+"name": "Centene Corporation",
+"sector": "Health Care",
+"added": "2016-03-30"
+},
+"CNP": {
+"name": "CenterPoint Energy",
+"sector": "Utilities",
+"added": "1985-07-31"
+},
+"COF": {
+"name": "Capital One",
+"sector": "Financials",
+"added": "1998-07-01"
+},
+"COHR": {
+"name": "Coherent Corp.",
+"sector": "Information Technology",
+"added": "2026-03-23"
+},
+"COIN": {
+"name": "Coinbase",
+"sector": "Financials",
+"added": "2025-05-19"
+},
+"COO": {
+"name": "Cooper Companies (The)",
+"sector": "Health Care",
+"added": "2016-09-23"
+},
+"COP": {
+"name": "ConocoPhillips",
+"sector": "Energy",
+"added": "1957-03-04"
+},
+"COR": {
+"name": "Cencora",
+"sector": "Health Care",
+"added": "2001-08-30"
+},
+"COST": {
+"name": "Costco",
+"sector": "Consumer Staples",
+"added": "1993-10-01"
+},
+"CPAY": {
+"name": "Corpay",
+"sector": "Financials",
+"added": "2018-06-20"
+},
+"CPRT": {
+"name": "Copart",
+"sector": "Industrials",
+"added": "2018-07-02"
+},
+"CPT": {
+"name": "Camden Property Trust",
+"sector": "Real Estate",
+"added": "2022-04-04"
+},
+"CRH": {
+"name": "CRH plc",
+"sector": "Materials",
+"added": "2025-12-22"
+},
+"CRL": {
+"name": "Charles River Laboratories",
+"sector": "Health Care",
+"added": "2021-05-14"
+},
+"CRM": {
+"name": "Salesforce",
+"sector": "Information Technology",
+"added": "2008-09-15"
+},
+"CRWD": {
+"name": "CrowdStrike",
+"sector": "Information Technology",
+"added": "2024-06-24"
+},
+"CSCO": {
+"name": "Cisco",
+"sector": "Information Technology",
+"added": "1993-12-01"
+},
+"CSGP": {
+"name": "CoStar Group",
+"sector": "Real Estate",
+"added": "2022-09-19"
+},
+"CSX": {
+"name": "CSX Corporation",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"CTAS": {
+"name": "Cintas",
+"sector": "Industrials",
+"added": "2001-03-01"
+},
+"CTSH": {
+"name": "Cognizant",
+"sector": "Information Technology",
+"added": "2006-11-17"
+},
+"CVNA": {
+"name": "Carvana",
+"sector": "Consumer Discretionary",
+"added": "2025-12-22"
+},
+"CVS": {
+"name": "CVS Health",
+"sector": "Health Care",
+"added": "1957-03-04"
+},
+"CVX": {
+"name": "Chevron Corporation",
+"sector": "Energy",
+"added": "1957-03-04"
+},
+"D": {
+"name": "Dominion Energy",
+"sector": "Utilities",
+"added": "2016-11-30"
+},
+"DAL": {
+"name": "Delta Air Lines",
+"sector": "Industrials",
+"added": "2013-09-11"
+},
+"DASH": {
+"name": "DoorDash",
+"sector": "Consumer Discretionary",
+"added": "2025-03-24"
+},
+"DD": {
+"name": "DuPont",
+"sector": "Industrials",
+"added": "2019-06-03"
+},
+"DDOG": {
+"name": "Datadog",
+"sector": "Information Technology",
+"added": "2025-07-09"
+},
+"DE": {
+"name": "Deere & Company",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"DECK": {
+"name": "Deckers Brands",
+"sector": "Consumer Discretionary",
+"added": "2024-03-18"
+},
+"DELL": {
+"name": "Dell Technologies",
+"sector": "Information Technology",
+"added": "2024-09-23"
+},
+"DG": {
+"name": "Dollar General",
+"sector": "Consumer Staples",
+"added": "2012-12-03"
+},
+"DGX": {
+"name": "Quest Diagnostics",
+"sector": "Health Care",
+"added": "2002-12-12"
+},
+"DHI": {
+"name": "D. R. Horton",
+"sector": "Consumer Discretionary",
+"added": "2005-06-22"
+},
+"DHR": {
+"name": "Danaher Corporation",
+"sector": "Health Care",
+"added": "1998-11-18"
+},
+"DIA": {
+"name": "DIA",
+"sector": "ETF",
+"added": ""
+},
+"DIS": {
+"name": "Walt Disney Company (The)",
+"sector": "Communication Services",
+"added": "1976-06-30"
+},
+"DKNG": {
+"name": "DKNG",
+"sector": "Other",
+"added": ""
+},
+"DLR": {
+"name": "Digital Realty",
+"sector": "Real Estate",
+"added": "2016-05-18"
+},
+"DLTR": {
+"name": "Dollar Tree",
+"sector": "Consumer Staples",
+"added": "2011-12-19"
+},
+"DOC": {
+"name": "Healthpeak Properties",
+"sector": "Real Estate",
+"added": "2008-03-31"
+},
+"DOV": {
+"name": "Dover Corporation",
+"sector": "Industrials",
+"added": "1985-10-31"
+},
+"DOW": {
+"name": "Dow Inc.",
+"sector": "Materials",
+"added": "2019-04-01"
+},
+"DPZ": {
+"name": "Domino's",
+"sector": "Consumer Discretionary",
+"added": "2020-05-12"
+},
+"DRI": {
+"name": "Darden Restaurants",
+"sector": "Consumer Discretionary",
+"added": "1995-05-31"
+},
+"DTE": {
+"name": "DTE Energy",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"DUK": {
+"name": "Duke Energy",
+"sector": "Utilities",
+"added": "1976-06-30"
+},
+"DVA": {
+"name": "DaVita",
+"sector": "Health Care",
+"added": "2008-07-31"
+},
+"DVN": {
+"name": "Devon Energy",
+"sector": "Energy",
+"added": "2000-08-30"
+},
+"DXCM": {
+"name": "Dexcom",
+"sector": "Health Care",
+"added": "2020-05-12"
+},
+"EBAY": {
+"name": "eBay Inc.",
+"sector": "Consumer Discretionary",
+"added": "2002-07-22"
+},
+"ECHO": {
+"name": "EchoStar",
+"sector": "Communication Services",
+"added": "2026-03-23"
+},
+"ECL": {
+"name": "Ecolab",
+"sector": "Materials",
+"added": "1989-01-31"
+},
+"ED": {
+"name": "Consolidated Edison",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"EFX": {
+"name": "Equifax",
+"sector": "Industrials",
+"added": "1997-06-19"
+},
+"EG": {
+"name": "Everest Group",
+"sector": "Financials",
+"added": "2017-06-19"
+},
+"EIX": {
+"name": "Edison International",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"EL": {
+"name": "Estée Lauder Companies (The)",
+"sector": "Consumer Staples",
+"added": "2006-01-05"
+},
+"ELV": {
+"name": "Elevance Health",
+"sector": "Health Care",
+"added": "2002-07-25"
+},
+"EME": {
+"name": "Emcor",
+"sector": "Industrials",
+"added": "2025-09-22"
+},
+"EMR": {
+"name": "Emerson Electric",
+"sector": "Industrials",
+"added": "1965-03-31"
+},
+"ENPH": {
+"name": "ENPH",
+"sector": "Other",
+"added": ""
+},
+"EOG": {
+"name": "EOG Resources",
+"sector": "Energy",
+"added": "2000-11-02"
+},
+"EQIX": {
+"name": "Equinix",
+"sector": "Real Estate",
+"added": "2015-03-20"
+},
+"EQT": {
+"name": "EQT Corporation",
+"sector": "Energy",
+"added": "2022-10-03"
+},
+"ERIE": {
+"name": "Erie Indemnity",
+"sector": "Financials",
+"added": "2024-09-23"
+},
+"ES": {
+"name": "Eversource Energy",
+"sector": "Utilities",
+"added": "2009-07-24"
+},
+"ESS": {
+"name": "Essex Property Trust",
+"sector": "Real Estate",
+"added": "2014-04-02"
+},
+"ETN": {
+"name": "Eaton Corporation",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"ETR": {
+"name": "Entergy",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"EVRG": {
+"name": "Evergy",
+"sector": "Utilities",
+"added": "2018-06-05"
+},
+"EW": {
+"name": "Edwards Lifesciences",
+"sector": "Health Care",
+"added": "2011-04-01"
+},
+"EXC": {
+"name": "Exelon",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"EXE": {
+"name": "Expand Energy",
+"sector": "Energy",
+"added": "2025-03-24"
+},
+"EXPD": {
+"name": "Expeditors International",
+"sector": "Industrials",
+"added": "2007-10-10"
+},
+"EXPE": {
+"name": "Expedia Group",
+"sector": "Consumer Discretionary",
+"added": "2007-10-02"
+},
+"EXR": {
+"name": "Extra Space Storage",
+"sector": "Real Estate",
+"added": "2016-01-19"
+},
+"F": {
+"name": "Ford Motor Company",
+"sector": "Consumer Discretionary",
+"added": "1957-03-04"
+},
+"FANG": {
+"name": "Diamondback Energy",
+"sector": "Energy",
+"added": "2018-12-03"
+},
+"FAST": {
+"name": "Fastenal",
+"sector": "Industrials",
+"added": "2008-09-15"
+},
+"FCX": {
+"name": "Freeport-McMoRan",
+"sector": "Materials",
+"added": "2011-07-01"
+},
+"FDS": {
+"name": "FactSet",
+"sector": "Financials",
+"added": "2021-12-20"
+},
+"FDX": {
+"name": "FedEx",
+"sector": "Industrials",
+"added": "1980-12-31"
+},
+"FDXF": {
+"name": "FedEx Freight",
+"sector": "Industrials",
+"added": "2026-06-01"
+},
+"FE": {
+"name": "FirstEnergy",
+"sector": "Utilities",
+"added": "1997-11-28"
+},
+"FERG": {
+"name": "Ferguson Enterprises",
+"sector": "Industrials",
+"added": "2026-08-05"
+},
+"FFIV": {
+"name": "F5, Inc.",
+"sector": "Information Technology",
+"added": "2010-12-20"
+},
+"FICO": {
+"name": "Fair Isaac",
+"sector": "Information Technology",
+"added": "2023-03-20"
+},
+"FIS": {
+"name": "Fidelity National Information Services",
+"sector": "Financials",
+"added": "2006-11-10"
+},
+"FISV": {
+"name": "Fiserv",
+"sector": "Financials",
+"added": "2001-04-02"
+},
+"FITB": {
+"name": "Fifth Third Bancorp",
+"sector": "Financials",
+"added": "1996-03-29"
+},
+"FIX": {
+"name": "Comfort Systems USA",
+"sector": "Industrials",
+"added": "2025-12-22"
+},
+"FLEX": {
+"name": "Flex Ltd.",
+"sector": "Information Technology",
+"added": "2026-06-22"
+},
+"FOX": {
+"name": "Fox Corporation (Class B)",
+"sector": "Communication Services",
+"added": "2019-03-19"
+},
+"FOXA": {
+"name": "Fox Corporation (Class A)",
+"sector": "Communication Services",
+"added": "2019-03-19"
+},
+"FRT": {
+"name": "Federal Realty Investment Trust",
+"sector": "Real Estate",
+"added": "2016-02-01"
+},
+"FSLR": {
+"name": "First Solar",
+"sector": "Information Technology",
+"added": "2022-12-19"
+},
+"FTNT": {
+"name": "Fortinet",
+"sector": "Information Technology",
+"added": "2018-10-11"
+},
+"FTV": {
+"name": "Fortive",
+"sector": "Industrials",
+"added": "2016-07-01"
+},
+"GD": {
+"name": "General Dynamics",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"GDDY": {
+"name": "GoDaddy",
+"sector": "Information Technology",
+"added": "2024-06-24"
+},
+"GE": {
+"name": "GE Aerospace",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"GEHC": {
+"name": "GE HealthCare",
+"sector": "Health Care",
+"added": "2023-01-04"
+},
+"GEN": {
+"name": "Gen Digital",
+"sector": "Information Technology",
+"added": "2003-03-25"
+},
+"GEV": {
+"name": "GE Vernova",
+"sector": "Industrials",
+"added": "2024-04-02"
+},
+"GILD": {
+"name": "Gilead Sciences",
+"sector": "Health Care",
+"added": "2004-07-01"
+},
+"GIS": {
+"name": "General Mills",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"GL": {
+"name": "Globe Life",
+"sector": "Financials",
+"added": "1989-04-30"
+},
+"GLD": {
+"name": "GLD",
+"sector": "ETF",
+"added": ""
+},
+"GLW": {
+"name": "Corning Inc.",
+"sector": "Information Technology",
+"added": "1995-02-27"
+},
+"GM": {
+"name": "General Motors",
+"sector": "Consumer Discretionary",
+"added": "2013-06-06"
+},
+"GNRC": {
+"name": "Generac",
+"sector": "Industrials",
+"added": "2021-03-22"
+},
+"GOOG": {
+"name": "Alphabet Inc. (Class C)",
+"sector": "Communication Services",
+"added": "2014-04-03"
+},
+"GOOGL": {
+"name": "Alphabet Inc. (Class A)",
+"sector": "Communication Services",
+"added": "2006-04-03"
+},
+"GPC": {
+"name": "Genuine Parts Company",
+"sector": "Consumer Discretionary",
+"added": "1973-12-31"
+},
+"GPN": {
+"name": "Global Payments",
+"sector": "Financials",
+"added": "2016-04-25"
+},
+"GRMN": {
+"name": "Garmin",
+"sector": "Consumer Discretionary",
+"added": "2012-12-12"
+},
+"GS": {
+"name": "Goldman Sachs",
+"sector": "Financials",
+"added": "2002-07-22"
+},
+"GWW": {
+"name": "W. W. Grainger",
+"sector": "Industrials",
+"added": "1981-06-30"
+},
+"HAL": {
+"name": "Halliburton",
+"sector": "Energy",
+"added": "1957-03-04"
+},
+"HAS": {
+"name": "Hasbro",
+"sector": "Consumer Discretionary",
+"added": "1984-09-30"
+},
+"HBAN": {
+"name": "Huntington Bancshares",
+"sector": "Financials",
+"added": "1997-08-28"
+},
+"HCA": {
+"name": "HCA Healthcare",
+"sector": "Health Care",
+"added": "2015-01-27"
+},
+"HD": {
+"name": "Home Depot (The)",
+"sector": "Consumer Discretionary",
+"added": "1988-03-31"
+},
+"HIG": {
+"name": "Hartford (The)",
+"sector": "Financials",
+"added": "1957-03-04"
+},
+"HII": {
+"name": "Huntington Ingalls Industries",
+"sector": "Industrials",
+"added": "2018-01-03"
+},
+"HLT": {
+"name": "Hilton Worldwide",
+"sector": "Consumer Discretionary",
+"added": "2017-06-19"
+},
+"HON": {
+"name": "Honeywell Technologies",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"HONA": {
+"name": "Honeywell Aerospace",
+"sector": "Industrials",
+"added": "2026-06-29"
+},
+"HOOD": {
+"name": "Robinhood Markets",
+"sector": "Financials",
+"added": "2025-09-22"
+},
+"HPE": {
+"name": "Hewlett Packard Enterprise",
+"sector": "Information Technology",
+"added": "2015-11-02"
+},
+"HPQ": {
+"name": "HP Inc.",
+"sector": "Information Technology",
+"added": "1974-12-31"
+},
+"HRL": {
+"name": "Hormel Foods",
+"sector": "Consumer Staples",
+"added": "2009-03-04"
+},
+"HSIC": {
+"name": "Henry Schein",
+"sector": "Health Care",
+"added": "2015-03-17"
+},
+"HST": {
+"name": "Host Hotels & Resorts",
+"sector": "Real Estate",
+"added": "2007-03-20"
+},
+"HSY": {
+"name": "Hershey Company (The)",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"HUBB": {
+"name": "Hubbell Incorporated",
+"sector": "Industrials",
+"added": "2023-10-18"
+},
+"HUM": {
+"name": "Humana",
+"sector": "Health Care",
+"added": "2012-12-10"
+},
+"HWM": {
+"name": "Howmet Aerospace",
+"sector": "Industrials",
+"added": "2016-10-21"
+},
+"IBKR": {
+"name": "Interactive Brokers",
+"sector": "Financials",
+"added": "2025-08-28"
+},
+"IBM": {
+"name": "IBM",
+"sector": "Information Technology",
+"added": "1957-03-04"
+},
+"ICE": {
+"name": "Intercontinental Exchange",
+"sector": "Financials",
+"added": "2007-09-26"
+},
+"IDXX": {
+"name": "Idexx Laboratories",
+"sector": "Health Care",
+"added": "2017-01-05"
+},
+"IEX": {
+"name": "IDEX Corporation",
+"sector": "Industrials",
+"added": "2019-08-09"
+},
+"IFF": {
+"name": "International Flavors & Fragrances",
+"sector": "Materials",
+"added": "1976-03-31"
+},
+"ILMN": {
+"name": "Illumina, Inc.",
+"sector": "Health Care",
+"added": "2026-09-21"
+},
+"INCY": {
+"name": "Incyte",
+"sector": "Health Care",
+"added": "2017-02-28"
+},
+"INTC": {
+"name": "Intel",
+"sector": "Information Technology",
+"added": "1976-12-31"
+},
+"INTU": {
+"name": "Intuit",
+"sector": "Information Technology",
+"added": "2000-12-05"
+},
+"INVH": {
+"name": "Invitation Homes",
+"sector": "Real Estate",
+"added": "2022-09-19"
+},
+"IP": {
+"name": "International Paper",
+"sector": "Materials",
+"added": "1957-03-04"
+},
+"IQV": {
+"name": "IQVIA",
+"sector": "Health Care",
+"added": "2017-08-29"
+},
+"IR": {
+"name": "Ingersoll Rand",
+"sector": "Industrials",
+"added": "2020-03-03"
+},
+"IRM": {
+"name": "Iron Mountain",
+"sector": "Real Estate",
+"added": "2009-01-06"
+},
+"ISRG": {
+"name": "Intuitive Surgical",
+"sector": "Health Care",
+"added": "2008-06-02"
+},
+"IT": {
+"name": "Gartner",
+"sector": "Information Technology",
+"added": "2017-04-05"
+},
+"ITW": {
+"name": "Illinois Tool Works",
+"sector": "Industrials",
+"added": "1986-02-28"
+},
+"IVZ": {
+"name": "Invesco",
+"sector": "Financials",
+"added": "2008-08-21"
+},
+"IWM": {
+"name": "IWM",
+"sector": "ETF",
+"added": ""
+},
+"J": {
+"name": "Jacobs Solutions",
+"sector": "Industrials",
+"added": "2007-10-26"
+},
+"JBHT": {
+"name": "J.B. Hunt",
+"sector": "Industrials",
+"added": "2015-07-01"
+},
+"JBL": {
+"name": "Jabil",
+"sector": "Information Technology",
+"added": "2023-12-18"
+},
+"JCI": {
+"name": "Johnson Controls",
+"sector": "Industrials",
+"added": "2010-08-27"
+},
+"JD": {
+"name": "JD",
+"sector": "Other",
+"added": ""
+},
+"JKHY": {
+"name": "Jack Henry & Associates",
+"sector": "Financials",
+"added": "2018-11-13"
+},
+"JNJ": {
+"name": "Johnson & Johnson",
+"sector": "Health Care",
+"added": "1973-06-30"
+},
+"JPM": {
+"name": "JPMorgan Chase",
+"sector": "Financials",
+"added": "1975-06-30"
+},
+"KDP": {
+"name": "Keurig Dr Pepper",
+"sector": "Consumer Staples",
+"added": "2022-06-21"
+},
+"KEY": {
+"name": "KeyCorp",
+"sector": "Financials",
+"added": "1994-03-01"
+},
+"KEYS": {
+"name": "Keysight Technologies",
+"sector": "Information Technology",
+"added": "2018-11-06"
+},
+"KHC": {
+"name": "Kraft Heinz",
+"sector": "Consumer Staples",
+"added": "2015-07-06"
+},
+"KIM": {
+"name": "Kimco Realty",
+"sector": "Real Estate",
+"added": "2006-04-04"
+},
+"KKR": {
+"name": "KKR & Co.",
+"sector": "Financials",
+"added": "2024-06-24"
+},
+"KLAC": {
+"name": "KLA Corporation",
+"sector": "Information Technology",
+"added": "1997-09-30"
+},
+"KMB": {
+"name": "Kimberly-Clark",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"KMI": {
+"name": "Kinder Morgan",
+"sector": "Energy",
+"added": "2012-05-25"
+},
+"KO": {
+"name": "Coca-Cola Company (The)",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"KR": {
+"name": "Kroger",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"L": {
+"name": "Loews Corporation",
+"sector": "Financials",
+"added": "1995-05-31"
+},
+"LCID": {
+"name": "LCID",
+"sector": "Other",
+"added": ""
+},
+"LDOS": {
+"name": "Leidos",
+"sector": "Industrials",
+"added": "2019-08-09"
+},
+"LEN": {
+"name": "Lennar",
+"sector": "Consumer Discretionary",
+"added": "2005-10-04"
+},
+"LH": {
+"name": "Labcorp",
+"sector": "Health Care",
+"added": "2004-11-01"
+},
+"LHX": {
+"name": "L3Harris",
+"sector": "Industrials",
+"added": "2008-09-22"
+},
+"LII": {
+"name": "Lennox International",
+"sector": "Industrials",
+"added": "2024-12-23"
+},
+"LIN": {
+"name": "Linde plc",
+"sector": "Materials",
+"added": "1992-07-01"
+},
+"LITE": {
+"name": "Lumentum",
+"sector": "Information Technology",
+"added": "2026-03-23"
+},
+"LLY": {
+"name": "Lilly (Eli)",
+"sector": "Health Care",
+"added": "1970-12-31"
+},
+"LMT": {
+"name": "Lockheed Martin",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"LNT": {
+"name": "Alliant Energy",
+"sector": "Utilities",
+"added": "2016-07-01"
+},
+"LOW": {
+"name": "Lowe's",
+"sector": "Consumer Discretionary",
+"added": "1984-02-29"
+},
+"LRCX": {
+"name": "Lam Research",
+"sector": "Information Technology",
+"added": "2012-06-29"
+},
+"LULU": {
+"name": "Lululemon Athletica",
+"sector": "Consumer Discretionary",
+"added": "2023-10-18"
+},
+"LUV": {
+"name": "Southwest Airlines",
+"sector": "Industrials",
+"added": "1994-07-01"
+},
+"LVS": {
+"name": "Las Vegas Sands",
+"sector": "Consumer Discretionary",
+"added": "2019-10-03"
+},
+"LYB": {
+"name": "LyondellBasell",
+"sector": "Materials",
+"added": "2012-09-05"
+},
+"LYV": {
+"name": "Live Nation Entertainment",
+"sector": "Communication Services",
+"added": "2019-12-23"
+},
+"MA": {
+"name": "Mastercard",
+"sector": "Financials",
+"added": "2008-07-18"
+},
+"MAA": {
+"name": "Mid-America Apartment Communities",
+"sector": "Real Estate",
+"added": "2016-12-02"
+},
+"MAR": {
+"name": "Marriott International",
+"sector": "Consumer Discretionary",
+"added": "1998-05-29"
+},
+"MAS": {
+"name": "Masco",
+"sector": "Industrials",
+"added": "1981-06-30"
+},
+"MCD": {
+"name": "McDonald's",
+"sector": "Consumer Discretionary",
+"added": "1970-06-30"
+},
+"MCHP": {
+"name": "Microchip Technology",
+"sector": "Information Technology",
+"added": "2007-09-07"
+},
+"MCK": {
+"name": "McKesson",
+"sector": "Health Care",
+"added": "1999-01-13"
+},
+"MCO": {
+"name": "Moody's Corporation",
+"sector": "Financials",
+"added": "1998-07-01"
+},
+"MDB": {
+"name": "MDB",
+"sector": "Other",
+"added": ""
+},
+"MDLZ": {
+"name": "Mondelez International",
+"sector": "Consumer Staples",
+"added": "2012-10-02"
+},
+"MDT": {
+"name": "Medtronic",
+"sector": "Health Care",
+"added": "1986-10-31"
+},
+"MELI": {
+"name": "MELI",
+"sector": "Other",
+"added": ""
+},
+"MET": {
+"name": "MetLife",
+"sector": "Financials",
+"added": "2000-12-11"
+},
+"META": {
+"name": "Meta Platforms",
+"sector": "Communication Services",
+"added": "2013-12-23"
+},
+"MGM": {
+"name": "MGM Resorts",
+"sector": "Consumer Discretionary",
+"added": "2017-07-26"
+},
+"MKC": {
+"name": "McCormick & Company",
+"sector": "Consumer Staples",
+"added": "2003-03-20"
+},
+"MLM": {
+"name": "Martin Marietta Materials",
+"sector": "Materials",
+"added": "2014-07-02"
+},
+"MMM": {
+"name": "3M",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"MNST": {
+"name": "Monster Beverage",
+"sector": "Consumer Staples",
+"added": "2012-06-28"
+},
+"MO": {
+"name": "Altria",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"MOS": {
+"name": "Mosaic Company (The)",
+"sector": "Materials",
+"added": "2011-09-26"
+},
+"MPC": {
+"name": "Marathon Petroleum",
+"sector": "Energy",
+"added": "2011-07-01"
+},
+"MPWR": {
+"name": "Monolithic Power Systems",
+"sector": "Information Technology",
+"added": "2021-02-12"
+},
+"MRK": {
+"name": "Merck & Co.",
+"sector": "Health Care",
+"added": "1957-03-04"
+},
+"MRNA": {
+"name": "Moderna",
+"sector": "Health Care",
+"added": "2021-07-21"
+},
+"MRSH": {
+"name": "Marsh McLennan",
+"sector": "Financials",
+"added": "1987-08-31"
+},
+"MRVL": {
+"name": "Marvell Technology",
+"sector": "Information Technology",
+"added": "2026-06-22"
+},
+"MS": {
+"name": "Morgan Stanley",
+"sector": "Financials",
+"added": "1993-07-29"
+},
+"MSCI": {
+"name": "MSCI",
+"sector": "Financials",
+"added": "2018-04-04"
+},
+"MSFT": {
+"name": "Microsoft",
+"sector": "Information Technology",
+"added": "1994-06-01"
+},
+"MSI": {
+"name": "Motorola Solutions",
+"sector": "Information Technology",
+"added": "1957-03-04"
+},
+"MSTR": {
+"name": "MSTR",
+"sector": "Other",
+"added": ""
+},
+"MTB": {
+"name": "M&T Bank",
+"sector": "Financials",
+"added": "2004-02-23"
+},
+"MTD": {
+"name": "Mettler Toledo",
+"sector": "Health Care",
+"added": "2016-09-06"
+},
+"MU": {
+"name": "Micron Technology",
+"sector": "Information Technology",
+"added": "1994-09-27"
+},
+"NCLH": {
+"name": "Norwegian Cruise Line Holdings",
+"sector": "Consumer Discretionary",
+"added": "2017-10-13"
+},
+"NDAQ": {
+"name": "Nasdaq, Inc.",
+"sector": "Financials",
+"added": "2008-10-22"
+},
+"NDSN": {
+"name": "Nordson Corporation",
+"sector": "Industrials",
+"added": "2022-02-15"
+},
+"NEE": {
+"name": "NextEra Energy",
+"sector": "Utilities",
+"added": "1976-06-30"
+},
+"NEM": {
+"name": "Newmont",
+"sector": "Materials",
+"added": "1969-06-30"
+},
+"NET": {
+"name": "NET",
+"sector": "Other",
+"added": ""
+},
+"NFLX": {
+"name": "Netflix",
+"sector": "Communication Services",
+"added": "2010-12-20"
+},
+"NI": {
+"name": "NiSource",
+"sector": "Utilities",
+"added": "2000-11-02"
+},
+"NIO": {
+"name": "NIO",
+"sector": "Other",
+"added": ""
+},
+"NKE": {
+"name": "Nike, Inc.",
+"sector": "Consumer Discretionary",
+"added": "1988-11-30"
+},
+"NOC": {
+"name": "Northrop Grumman",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"NOW": {
+"name": "ServiceNow",
+"sector": "Information Technology",
+"added": "2019-11-21"
+},
+"NRG": {
+"name": "NRG Energy",
+"sector": "Utilities",
+"added": "2010-01-29"
+},
+"NSC": {
+"name": "Norfolk Southern",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"NTAP": {
+"name": "NetApp",
+"sector": "Information Technology",
+"added": "1999-06-25"
+},
+"NTRS": {
+"name": "Northern Trust",
+"sector": "Financials",
+"added": "1998-01-30"
+},
+"NU": {
+"name": "NU",
+"sector": "Other",
+"added": ""
+},
+"NUE": {
+"name": "Nucor",
+"sector": "Materials",
+"added": "1985-04-30"
+},
+"NVDA": {
+"name": "Nvidia",
+"sector": "Information Technology",
+"added": "2001-11-30"
+},
+"NVO": {
+"name": "NVO",
+"sector": "Other",
+"added": ""
+},
+"NVR": {
+"name": "NVR, Inc.",
+"sector": "Consumer Discretionary",
+"added": "2019-09-26"
+},
+"NWS": {
+"name": "News Corp (Class B)",
+"sector": "Communication Services",
+"added": "2015-09-18"
+},
+"NWSA": {
+"name": "News Corp (Class A)",
+"sector": "Communication Services",
+"added": "2013-08-01"
+},
+"NXPI": {
+"name": "NXP Semiconductors",
+"sector": "Information Technology",
+"added": "2021-03-22"
+},
+"O": {
+"name": "Realty Income",
+"sector": "Real Estate",
+"added": "2015-04-07"
+},
+"ODFL": {
+"name": "Old Dominion",
+"sector": "Industrials",
+"added": "2019-12-09"
+},
+"OKE": {
+"name": "Oneok",
+"sector": "Energy",
+"added": "2010-03-15"
+},
+"OKTA": {
+"name": "Okta, Inc.",
+"sector": "Information Technology",
+"added": "2026-11-04"
+},
+"OMC": {
+"name": "Omnicom Group",
+"sector": "Communication Services",
+"added": "1997-12-31"
+},
+"ON": {
+"name": "ON Semiconductor",
+"sector": "Information Technology",
+"added": "2022-06-21"
+},
+"ORCL": {
+"name": "Oracle Corporation",
+"sector": "Information Technology",
+"added": "1989-08-31"
+},
+"ORLY": {
+"name": "O'Reilly Automotive",
+"sector": "Consumer Discretionary",
+"added": "2009-03-27"
+},
+"OTIS": {
+"name": "Otis Worldwide",
+"sector": "Industrials",
+"added": "2020-04-03"
+},
+"OXY": {
+"name": "Occidental Petroleum",
+"sector": "Energy",
+"added": "1957-03-04"
+},
+"P": {
+"name": "Everpure",
+"sector": "Information Technology",
+"added": "2026-09-21"
+},
+"PANW": {
+"name": "Palo Alto Networks",
+"sector": "Information Technology",
+"added": "2023-06-20"
+},
+"PAYX": {
+"name": "Paychex",
+"sector": "Industrials",
+"added": "1998-10-01"
+},
+"PCAR": {
+"name": "Paccar",
+"sector": "Industrials",
+"added": "1980-12-31"
+},
+"PCG": {
+"name": "PG&E Corporation",
+"sector": "Utilities",
+"added": "2022-10-03"
+},
+"PDD": {
+"name": "PDD",
+"sector": "Other",
+"added": ""
+},
+"PEG": {
+"name": "Public Service Enterprise Group",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"PEP": {
+"name": "PepsiCo",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"PFE": {
+"name": "Pfizer",
+"sector": "Health Care",
+"added": "1957-03-04"
+},
+"PFG": {
+"name": "Principal Financial Group",
+"sector": "Financials",
+"added": "2002-07-22"
+},
+"PG": {
+"name": "Procter & Gamble",
+"sector": "Consumer Staples",
+"added": "1957-03-04"
+},
+"PGR": {
+"name": "Progressive Corporation",
+"sector": "Financials",
+"added": "1997-08-04"
+},
+"PH": {
+"name": "Parker Hannifin",
+"sector": "Industrials",
+"added": "1985-11-30"
+},
+"PHM": {
+"name": "PulteGroup",
+"sector": "Consumer Discretionary",
+"added": "1984-04-30"
+},
+"PKG": {
+"name": "Packaging Corporation of America",
+"sector": "Materials",
+"added": "2017-07-26"
+},
+"PLD": {
+"name": "Prologis",
+"sector": "Real Estate",
+"added": "2003-07-17"
+},
+"PLTR": {
+"name": "Palantir Technologies",
+"sector": "Information Technology",
+"added": "2024-09-23"
+},
+"PM": {
+"name": "Philip Morris International",
+"sector": "Consumer Staples",
+"added": "2008-03-31"
+},
+"PNC": {
+"name": "PNC Financial Services",
+"sector": "Financials",
+"added": "1988-04-30"
+},
+"PNR": {
+"name": "Pentair",
+"sector": "Industrials",
+"added": "2012-10-01"
+},
+"PNW": {
+"name": "Pinnacle West Capital",
+"sector": "Utilities",
+"added": "1999-10-04"
+},
+"PODD": {
+"name": "Insulet Corporation",
+"sector": "Health Care",
+"added": "2023-03-15"
+},
+"PPG": {
+"name": "PPG Industries",
+"sector": "Materials",
+"added": "1957-03-04"
+},
+"PPL": {
+"name": "PPL Corporation",
+"sector": "Utilities",
+"added": "2001-10-01"
+},
+"PRU": {
+"name": "Prudential Financial",
+"sector": "Financials",
+"added": "2002-07-22"
+},
+"PSA": {
+"name": "Public Storage",
+"sector": "Real Estate",
+"added": "2005-08-19"
+},
+"PSX": {
+"name": "Phillips 66",
+"sector": "Energy",
+"added": "2012-05-01"
+},
+"PTC": {
+"name": "PTC Inc.",
+"sector": "Information Technology",
+"added": "2021-04-20"
+},
+"PWR": {
+"name": "Quanta Services",
+"sector": "Industrials",
+"added": "2009-07-01"
+},
+"PYPL": {
+"name": "PayPal",
+"sector": "Financials",
+"added": "2015-07-20"
+},
+"Q": {
+"name": "Qnity Electronics",
+"sector": "Information Technology",
+"added": "2025-11-03"
+},
+"QCOM": {
+"name": "Qualcomm",
+"sector": "Information Technology",
+"added": "1999-07-22"
+},
+"QQQ": {
+"name": "QQQ",
+"sector": "ETF",
+"added": ""
+},
+"RBLX": {
+"name": "RBLX",
+"sector": "Other",
+"added": ""
+},
+"RCL": {
+"name": "Royal Caribbean Group",
+"sector": "Consumer Discretionary",
+"added": "2014-12-05"
+},
+"RDDT": {
+"name": "Reddit",
+"sector": "Communication Services",
+"added": "2026-08-18"
+},
+"REG": {
+"name": "Regency Centers",
+"sector": "Real Estate",
+"added": "2017-03-02"
+},
+"REGN": {
+"name": "Regeneron Pharmaceuticals",
+"sector": "Health Care",
+"added": "2013-05-01"
+},
+"RF": {
+"name": "Regions Financial Corporation",
+"sector": "Financials",
+"added": "1998-08-28"
+},
+"RIVN": {
+"name": "RIVN",
+"sector": "Other",
+"added": ""
+},
+"RJF": {
+"name": "Raymond James Financial",
+"sector": "Financials",
+"added": "2017-03-20"
+},
+"RKT": {
+"name": "Rocket Companies",
+"sector": "Financials",
+"added": "2026-12-04"
+},
+"RL": {
+"name": "Ralph Lauren Corporation",
+"sector": "Consumer Discretionary",
+"added": "2007-02-02"
+},
+"RMD": {
+"name": "ResMed",
+"sector": "Health Care",
+"added": "2017-07-26"
+},
+"ROK": {
+"name": "Rockwell Automation",
+"sector": "Industrials",
+"added": "2000-03-12"
+},
+"ROL": {
+"name": "Rollins, Inc.",
+"sector": "Industrials",
+"added": "2018-10-01"
+},
+"ROP": {
+"name": "Roper Technologies",
+"sector": "Information Technology",
+"added": "2009-12-23"
+},
+"ROST": {
+"name": "Ross Stores",
+"sector": "Consumer Discretionary",
+"added": "2009-12-21"
+},
+"RSG": {
+"name": "Republic Services",
+"sector": "Industrials",
+"added": "2008-12-05"
+},
+"RTX": {
+"name": "RTX Corporation",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"RVTY": {
+"name": "Revvity",
+"sector": "Health Care",
+"added": "1985-05-31"
+},
+"SBAC": {
+"name": "SBA Communications",
+"sector": "Real Estate",
+"added": "2017-09-01"
+},
+"SBUX": {
+"name": "Starbucks",
+"sector": "Consumer Discretionary",
+"added": "2000-06-07"
+},
+"SCHW": {
+"name": "Charles Schwab Corporation",
+"sector": "Financials",
+"added": "1997-06-02"
+},
+"SE": {
+"name": "SE",
+"sector": "Other",
+"added": ""
+},
+"SHOP": {
+"name": "SHOP",
+"sector": "Other",
+"added": ""
+},
+"SHW": {
+"name": "Sherwin-Williams",
+"sector": "Materials",
+"added": "1964-06-30"
+},
+"SJM": {
+"name": "J.M. Smucker Company (The)",
+"sector": "Consumer Staples",
+"added": "2008-11-06"
+},
+"SKYD": {
+"name": "Skydance",
+"sector": "Communication Services",
+"added": "1994-09-30"
+},
+"SLB": {
+"name": "Schlumberger",
+"sector": "Energy",
+"added": "1957-03-04"
+},
+"SLV": {
+"name": "SLV",
+"sector": "ETF",
+"added": ""
+},
+"SMCI": {
+"name": "Supermicro",
+"sector": "Information Technology",
+"added": "2024-03-18"
+},
+"SMH": {
+"name": "SMH",
+"sector": "ETF",
+"added": ""
+},
+"SN": {
+"name": "SharkNinja",
+"sector": "Consumer Discretionary",
+"added": "2026-12-02"
+},
+"SNA": {
+"name": "Snap-on",
+"sector": "Industrials",
+"added": "1982-09-30"
+},
+"SNDK": {
+"name": "Sandisk",
+"sector": "Information Technology",
+"added": "2025-11-28"
+},
+"SNOW": {
+"name": "SNOW",
+"sector": "Other",
+"added": ""
+},
+"SNPS": {
+"name": "Synopsys",
+"sector": "Information Technology",
+"added": "2017-03-16"
+},
+"SO": {
+"name": "Southern Company",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"SOFI": {
+"name": "SOFI",
+"sector": "Other",
+"added": ""
+},
+"SOLV": {
+"name": "Solventum",
+"sector": "Health Care",
+"added": "2024-04-01"
+},
+"SOXX": {
+"name": "SOXX",
+"sector": "ETF",
+"added": ""
+},
+"SPG": {
+"name": "Simon Property Group",
+"sector": "Real Estate",
+"added": "2002-06-26"
+},
+"SPGI": {
+"name": "S&P Global",
+"sector": "Financials",
+"added": "1957-03-04"
+},
+"SPY": {
+"name": "SPY",
+"sector": "ETF",
+"added": ""
+},
+"SRE": {
+"name": "Sempra",
+"sector": "Utilities",
+"added": "2017-03-17"
+},
+"STE": {
+"name": "Steris",
+"sector": "Health Care",
+"added": "2019-12-23"
+},
+"STLD": {
+"name": "Steel Dynamics",
+"sector": "Materials",
+"added": "2022-12-22"
+},
+"STT": {
+"name": "State Street Corporation",
+"sector": "Financials",
+"added": "2003-03-14"
+},
+"STX": {
+"name": "Seagate Technology",
+"sector": "Information Technology",
+"added": "2012-07-02"
+},
+"STZ": {
+"name": "Constellation Brands",
+"sector": "Consumer Staples",
+"added": "2005-07-01"
+},
+"SW": {
+"name": "Smurfit Westrock",
+"sector": "Materials",
+"added": "2024-07-08"
+},
+"SWK": {
+"name": "Stanley Black & Decker",
+"sector": "Industrials",
+"added": "1982-09-30"
+},
+"SWKS": {
+"name": "Skyworks Solutions",
+"sector": "Information Technology",
+"added": "2015-03-12"
+},
+"SYF": {
+"name": "Synchrony Financial",
+"sector": "Financials",
+"added": "2015-11-18"
+},
+"SYK": {
+"name": "Stryker Corporation",
+"sector": "Health Care",
+"added": "2000-12-12"
+},
+"SYY": {
+"name": "Sysco",
+"sector": "Consumer Staples",
+"added": "1986-12-31"
+},
+"T": {
+"name": "AT&T",
+"sector": "Communication Services",
+"added": "1983-11-30"
+},
+"TDG": {
+"name": "TransDigm Group",
+"sector": "Industrials",
+"added": "2016-06-03"
+},
+"TDY": {
+"name": "Teledyne Technologies",
+"sector": "Information Technology",
+"added": "2020-06-22"
+},
+"TEL": {
+"name": "TE Connectivity",
+"sector": "Information Technology",
+"added": "2011-10-17"
+},
+"TER": {
+"name": "Teradyne",
+"sector": "Information Technology",
+"added": "2020-09-21"
+},
+"TFC": {
+"name": "Truist Financial",
+"sector": "Financials",
+"added": "1997-12-04"
+},
+"TGT": {
+"name": "Target Corporation",
+"sector": "Consumer Staples",
+"added": "1976-12-31"
+},
+"TJX": {
+"name": "TJX Companies",
+"sector": "Consumer Discretionary",
+"added": "1985-09-30"
+},
+"TKO": {
+"name": "TKO Group Holdings",
+"sector": "Communication Services",
+"added": "2025-03-24"
+},
+"TLT": {
+"name": "TLT",
+"sector": "ETF",
+"added": ""
+},
+"TMO": {
+"name": "Thermo Fisher Scientific",
+"sector": "Health Care",
+"added": "2004-08-03"
+},
+"TMUS": {
+"name": "T-Mobile US",
+"sector": "Communication Services",
+"added": "2019-07-15"
+},
+"TPL": {
+"name": "Texas Pacific Land Corporation",
+"sector": "Energy",
+"added": "2024-11-26"
+},
+"TPR": {
+"name": "Tapestry, Inc.",
+"sector": "Consumer Discretionary",
+"added": "2004-09-01"
+},
+"TRGP": {
+"name": "Targa Resources",
+"sector": "Energy",
+"added": "2022-10-12"
+},
+"TRMB": {
+"name": "Trimble Inc.",
+"sector": "Information Technology",
+"added": "2021-01-21"
+},
+"TROW": {
+"name": "T. Rowe Price",
+"sector": "Financials",
+"added": "2019-07-29"
+},
+"TRV": {
+"name": "Travelers Companies (The)",
+"sector": "Financials",
+"added": "2002-08-21"
+},
+"TSCO": {
+"name": "Tractor Supply",
+"sector": "Consumer Discretionary",
+"added": "2014-01-24"
+},
+"TSLA": {
+"name": "Tesla, Inc.",
+"sector": "Consumer Discretionary",
+"added": "2020-12-21"
+},
+"TSM": {
+"name": "TSM",
+"sector": "Other",
+"added": ""
+},
+"TSN": {
+"name": "Tyson Foods",
+"sector": "Consumer Staples",
+"added": "2005-08-10"
+},
+"TT": {
+"name": "Trane Technologies",
+"sector": "Industrials",
+"added": "2010-11-17"
+},
+"TTWO": {
+"name": "Take-Two Interactive",
+"sector": "Communication Services",
+"added": "2018-03-19"
+},
+"TWLO": {
+"name": "Twilio",
+"sector": "Information Technology",
+"added": "2026-10-06"
+},
+"TXN": {
+"name": "Texas Instruments",
+"sector": "Information Technology",
+"added": "2001-03-12"
+},
+"TXT": {
+"name": "Textron",
+"sector": "Industrials",
+"added": "1978-12-31"
+},
+"TYL": {
+"name": "Tyler Technologies",
+"sector": "Information Technology",
+"added": "2020-06-22"
+},
+"UAL": {
+"name": "United Airlines Holdings",
+"sector": "Industrials",
+"added": "2015-09-03"
+},
+"UBER": {
+"name": "Uber",
+"sector": "Industrials",
+"added": "2023-12-18"
+},
+"UDR": {
+"name": "UDR, Inc.",
+"sector": "Real Estate",
+"added": "2016-03-07"
+},
+"UHS": {
+"name": "Universal Health Services",
+"sector": "Health Care",
+"added": "2014-09-20"
+},
+"ULTA": {
+"name": "Ulta Beauty",
+"sector": "Consumer Discretionary",
+"added": "2016-04-18"
+},
+"UNH": {
+"name": "UnitedHealth Group",
+"sector": "Health Care",
+"added": "1994-07-01"
+},
+"UNP": {
+"name": "Union Pacific Corporation",
+"sector": "Industrials",
+"added": "1957-03-04"
+},
+"UPS": {
+"name": "United Parcel Service",
+"sector": "Industrials",
+"added": "2002-07-22"
+},
+"URI": {
+"name": "United Rentals",
+"sector": "Industrials",
+"added": "2014-09-20"
+},
+"USB": {
+"name": "U.S. Bancorp",
+"sector": "Financials",
+"added": "1999-11-01"
+},
+"V": {
+"name": "Visa Inc.",
+"sector": "Financials",
+"added": "2009-12-21"
+},
+"VEEV": {
+"name": "Veeva Systems",
+"sector": "Health Care",
+"added": "2026-05-07"
+},
+"VICI": {
+"name": "Vici Properties",
+"sector": "Real Estate",
+"added": "2022-06-08"
+},
+"VLO": {
+"name": "Valero Energy",
+"sector": "Energy",
+"added": "2002-12-20"
+},
+"VLTO": {
+"name": "Veralto",
+"sector": "Industrials",
+"added": "2023-10-02"
+},
+"VMC": {
+"name": "Vulcan Materials Company",
+"sector": "Materials",
+"added": "1999-06-30"
+},
+"VMRK": {
+"name": "Vivmark Residential",
+"sector": "Real Estate",
+"added": "2001-12-03"
+},
+"VRSK": {
+"name": "Verisk Analytics",
+"sector": "Industrials",
+"added": "2015-10-08"
+},
+"VRSN": {
+"name": "Verisign",
+"sector": "Information Technology",
+"added": "2006-02-01"
+},
+"VRT": {
+"name": "Vertiv",
+"sector": "Industrials",
+"added": "2026-03-23"
+},
+"VRTX": {
+"name": "Vertex Pharmaceuticals",
+"sector": "Health Care",
+"added": "2013-09-23"
+},
+"VST": {
+"name": "Vistra Corp.",
+"sector": "Utilities",
+"added": "2024-05-08"
+},
+"VTR": {
+"name": "Ventas",
+"sector": "Real Estate",
+"added": "2009-03-04"
+},
+"VTRS": {
+"name": "Viatris",
+"sector": "Health Care",
+"added": "2004-04-23"
+},
+"VYLR": {
+"name": "Vylor",
+"sector": "Consumer Staples",
+"added": "2026-10-01"
+},
+"VZ": {
+"name": "Verizon",
+"sector": "Communication Services",
+"added": "1983-11-30"
+},
+"WAB": {
+"name": "Wabtec",
+"sector": "Industrials",
+"added": "2019-02-27"
+},
+"WAT": {
+"name": "Waters Corporation",
+"sector": "Health Care",
+"added": "2002-01-02"
+},
+"WDAY": {
+"name": "Workday, Inc.",
+"sector": "Information Technology",
+"added": "2024-12-23"
+},
+"WDC": {
+"name": "Western Digital",
+"sector": "Information Technology",
+"added": "2009-07-01"
+},
+"WEC": {
+"name": "WEC Energy Group",
+"sector": "Utilities",
+"added": "2008-10-31"
+},
+"WELL": {
+"name": "Welltower",
+"sector": "Real Estate",
+"added": "2009-01-30"
+},
+"WFC": {
+"name": "Wells Fargo",
+"sector": "Financials",
+"added": "1976-06-30"
+},
+"WM": {
+"name": "Waste Management",
+"sector": "Industrials",
+"added": "1998-08-31"
+},
+"WMB": {
+"name": "Williams Companies",
+"sector": "Energy",
+"added": "1975-03-31"
+},
+"WMT": {
+"name": "Walmart",
+"sector": "Consumer Staples",
+"added": "1982-08-31"
+},
+"WRB": {
+"name": "W. R. Berkley Corporation",
+"sector": "Financials",
+"added": "2019-12-05"
+},
+"WSM": {
+"name": "Williams-Sonoma, Inc.",
+"sector": "Consumer Discretionary",
+"added": "2025-03-24"
+},
+"WST": {
+"name": "West Pharmaceutical Services",
+"sector": "Health Care",
+"added": "2020-05-22"
+},
+"WTW": {
+"name": "Willis Towers Watson",
+"sector": "Financials",
+"added": "2016-01-05"
+},
+"WY": {
+"name": "Weyerhaeuser",
+"sector": "Real Estate",
+"added": "1979-10-01"
+},
+"WYNN": {
+"name": "Wynn Resorts",
+"sector": "Consumer Discretionary",
+"added": "2008-11-14"
+},
+"XEL": {
+"name": "Xcel Energy",
+"sector": "Utilities",
+"added": "1957-03-04"
+},
+"XLE": {
+"name": "XLE",
+"sector": "ETF",
+"added": ""
+},
+"XLF": {
+"name": "XLF",
+"sector": "ETF",
+"added": ""
+},
+"XLK": {
+"name": "XLK",
+"sector": "ETF",
+"added": ""
+},
+"XOM": {
+"name": "ExxonMobil",
+"sector": "Energy",
+"added": "1957-03-04"
+},
+"XYL": {
+"name": "Xylem Inc.",
+"sector": "Industrials",
+"added": "2011-11-01"
+},
+"XYZ": {
+"name": "Block, Inc.",
+"sector": "Financials",
+"added": "2025-07-23"
+},
+"YUM": {
+"name": "Yum! Brands",
+"sector": "Consumer Discretionary",
+"added": "1997-10-06"
+},
+"ZBH": {
+"name": "Zimmer Biomet",
+"sector": "Health Care",
+"added": "2001-08-07"
+},
+"ZBRA": {
+"name": "Zebra Technologies",
+"sector": "Information Technology",
+"added": "2019-12-23"
+},
+"ZS": {
+"name": "ZS",
+"sector": "Other",
+"added": ""
+},
+"ZTS": {
+"name": "Zoetis",
+"sector": "Health Care",
+"added": "2013-06-21"
+}
+}

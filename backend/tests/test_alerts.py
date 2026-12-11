@@ -128,8 +128,8 @@ def test_news_only_announces_new_headlines_one_per_article(make_user, px, monkey
     # Newest headline is inserted last, so it sits on top of the inbox.
     assert ns[1]["title"] == "📰 SNOW: SNOW beats" and ns[1]["body"] == "CNBC"
     assert ns[1]["link"] == "https://cnbc.com/1"  # tapping opens the article itself
-    alert_id = db.query_one("SELECT id FROM alerts")["id"]
-    assert ns[0]["link"] == f"/ideas/?alert={alert_id}"  # unsafe URL: falls back to the alert
+    # unsafe URL: no link at all, and the notification says there isn't one
+    assert ns[0]["link"] is None and ns[0]["body"] == "sin enlace a la nota"
     assert not any("Old story" in n["title"] for n in ns)
     feed.insert(0, {"title": "Another", "url": "https://x.com/3"})
     assert alerts.check_news() == 0  # throttled: at most every 2 hours

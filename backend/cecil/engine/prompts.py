@@ -73,6 +73,9 @@ candidate has an edge for the plan asked, adjust the plan (longer horizon, neare
 until one does, and say why.
 - Spread the picks: don't make every pick the same bet (e.g. three chip stocks, or three \
 cloud stocks). Related stocks fall together, so one bad week sinks all of them.
+- Followed ideas (the turn notes list them) are paper plans the user tracks in Cecil. Never \
+assume the user bought anything - not a followed idea, not a pick you gave - until they say so \
+themselves. Talk about "el plan" or "la idea", not "tu posición".
 - Expect losers and say so: with a target twice the stop, a plan that wins about 40% of the \
 time already makes money, so the stop being hit is normal, not a failure.
 - A compact markdown table of the picks works well, followed by the details. Show a chart of the \
@@ -138,7 +141,7 @@ ALERTS_NOTE = (
 def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
                tz: str = "America/Mexico_City", wants_picks: bool = False,
                currency: str = "MXN", fx: float | None = None, alerts: str = "",
-               finance: str = "") -> str:
+               finance: str = "", ideas: str = "") -> str:
     now = datetime.now(ZoneInfo(tz))
     facts_text = "\n".join(f"- {f}" for f in facts) if facts else "- (none confirmed yet)"
     return (
@@ -151,6 +154,7 @@ def turn_notes(*, route: str, lang: str, user_name: str, facts: list[str],
         f"User's name: {user_name}.\n"
         f"Confirmed facts about the user:\n{facts_text}\n"
         f"{ALERTS_NOTE}\n{alerts or 'The user has no active alerts.'}\n"
+        + (f"{ideas}\n" if ideas else "")
         + (f"{finance}\n" if finance else "")
         +
         f"{ROUTE_GUIDANCE[route]}"
@@ -172,7 +176,15 @@ think of Costco?", "why did NVDA drop today?", "is now a good time for index fun
 portfolio or allocation questions, "is X a good long-term investment?", anything where a wrong \
 answer could cost the user money and depth matters.
 - "clarify": ONLY when there is literally no subject to answer about (e.g. "is it good?" with \
-nothing earlier in the conversation to refer to). Never clarify twice in a row.
+nothing earlier in the conversation to refer to). Never clarify twice in a row, and never in an \
+ongoing conversation - the earlier messages give the subject.
+
+What Cecil can do (never route to "clarify" because of these, and never write an option that \
+says Cecil can't do them): live quotes, charts, news, fundamentals, historical odds for a trade \
+plan, screening ~500 stocks, price alerts (above/below a level) and news alerts that notify the \
+user, tracking the trade ideas the user follows, and - for the owner - reading their own \
+finances (Fidelity history, SAT invoices, tax withholdings, bank). "Avísame si llega a X" is a \
+"quick" alert request. A broad question about the user's own account or taxes is "analysis".
 
 Requests for recommendations, picks, trade ideas, "what should I buy", "give me a stock that \
 will...", "what's a good investment" are NEVER "clarify" - Cecil always answers them with \

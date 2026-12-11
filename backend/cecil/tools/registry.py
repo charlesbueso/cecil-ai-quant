@@ -63,7 +63,7 @@ CLIENT_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "screen_trade_setups",
-        "description": "Find the best candidates for a short-term trade. Scans ~100 liquid US "
+        "description": "Find the best candidates for a short-term trade. Scans ~500 liquid US "
                        "stocks and ETFs and ranks them by how often, historically, the price hit "
                        "the target (+target_pct within horizon_days trading days) BEFORE the stop "
                        "(-stop_pct). Returns the odds, expected value per trade and current "
@@ -196,8 +196,8 @@ def step_label(name: str, args: dict[str, Any], lang: str) -> str:
         "get_news": f"Buscando noticias de {t}" if es else f"Scanning news on {t}",
         "market_overview": "Mirando el mercado en general" if es else "Looking at the overall market",
         "show_chart": f"Dibujando una gráfica de {t}" if es else f"Drawing a chart of {t}",
-        "screen_trade_setups": "Buscando las mejores oportunidades en ~100 acciones" if es
-        else "Screening ~100 stocks for the best setups",
+        "screen_trade_setups": "Buscando las mejores oportunidades en ~500 acciones" if es
+        else "Screening ~500 stocks for the best setups",
         "trade_odds": f"Calculando las probabilidades de {t}" if es else f"Calculating the odds for {t}",
         "trade_plan": f"Armando el plan de {t}" if es else f"Writing the plan for {t}",
         "create_alert": f"Creando tu alerta de {t}" if es else f"Setting up your {t} alert",

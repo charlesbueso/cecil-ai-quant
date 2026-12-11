@@ -349,10 +349,15 @@ def check_news(now: datetime | None = None) -> int:
         if user:
             # One notification per headline, opening the article itself (newest last so it
             # lands on top of the inbox). Capped so a busy news day can't flood the phone.
+            # A headline Yahoo gives no usable URL for says so, instead of opening the alert.
             for a in reversed(fresh[:NEWS_PER_BATCH]):
-                pub = f" · {a['publisher']}" if a.get("publisher") else ""
+                link = article_link(a)
+                body = " · ".join(x for x in (
+                    a.get("publisher"),
+                    None if link else ("sin enlace a la nota" if user.get("lang") == "es"
+                                       else "no link to the article")) if x)
                 notifications.notify(r["user_id"], "news", f"📰 {r['ticker']}: {a['title']}"[:200],
-                                     pub.lstrip(" ·"), article_link(a) or f"/ideas/?alert={r['id']}")
+                                     body, link)
             sent += 1
         keys = list(dict.fromkeys([*(_key(a) for a in fresh), *json.loads(r["seen_news"] or "[]")]))
         db.execute("UPDATE alerts SET seen_news = ?, last_news_at = ?, checked_at = ?, "

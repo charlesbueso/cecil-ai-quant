@@ -31,7 +31,7 @@ from typing import Any
 
 import anthropic
 
-from cecil import alerts, budget, db, finance, today, turnlog
+from cecil import alerts, budget, db, finance, ideas, today, turnlog
 from cecil.config import get_settings
 from cecil.engine import judge as judge_mod
 from cecil.engine.prompts import SYSTEM_PROMPT, turn_notes
@@ -264,6 +264,7 @@ async def _run_turn(*, turn: turnlog.Turn, user: dict[str, Any], conversation_id
                        wants_picks=decision.wants_picks,
                        currency=user.get("currency") or "MXN", fx=today.usd_mxn(),
                        alerts=alerts.turn_note(user["id"]),
+                       ideas=ideas.turn_note(user["id"]),
                        finance=finance.NOTE if user["role"] == "owner" else "")
     history = load_api_history(conversation_id)
     _save(conversation_id, "user", user_content,

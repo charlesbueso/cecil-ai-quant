@@ -12,6 +12,7 @@ import { IDEAS } from "@/components/ideas/copy";
 import { IdeaProgress } from "@/components/ideas/IdeaProgress";
 import { useIdeas } from "@/components/ideas/useIdeas";
 import { Shell } from "@/components/Shell";
+import { sourceName } from "@/components/today/strategies";
 import { api, type Idea, type IdeaStats } from "@/lib/api";
 import { timeAgo } from "@/lib/i18n";
 import { useMoney } from "@/lib/money";
@@ -189,6 +190,10 @@ function IdeaCard({ idea, focused }: { idea: Idea; focused: boolean }) {
   const ret = idea.return_pct;
   const [now] = useState(() => Date.now());
   const daysLeft = Math.ceil((new Date(idea.expires_at).getTime() - now) / 86400000);
+  const strategy = sourceName(idea.source, lang);
+  const from = strategy
+    ? lang === "es" ? `estrategia "${strategy}"` : `"${strategy}" strategy`
+    : idea.source === "chat" || idea.rec_id ? c.fromChat : idea.source === "manual" ? c.fromManual : c.fromToday;
 
   return (
     <article id={`idea-${idea.id}`} className={`card overflow-hidden ${focused ? "ring-4 ring-yellow" : ""}`}>
@@ -198,6 +203,7 @@ function IdeaCard({ idea, focused }: { idea: Idea; focused: boolean }) {
           <p className="mt-1 text-xs text-muted">
             {c.status[idea.status]} · {open ? c.daysLeft(daysLeft) : idea.closed_at ? timeAgo(idea.closed_at, lang) : ""}
           </p>
+          <p className="mt-0.5 text-xs text-muted">{from}</p>
         </div>
         <div className="text-right">
           <p className={`font-display text-2xl leading-none font-black tabular-nums ${(ret ?? 0) >= 0 ? "text-good" : "text-bad"}`}>
@@ -230,7 +236,7 @@ function IdeaCard({ idea, focused }: { idea: Idea; focused: boolean }) {
         <div className="flex flex-wrap gap-2 pt-1">
           <button
             className="btn btn-quiet px-3 py-1.5 text-sm"
-            onClick={() => router.push(`/chat/?ask=${encodeURIComponent(c.askAbout(idea.ticker))}`)}
+            onClick={() => router.push(`/chat/?ask=${encodeURIComponent(c.askAbout(idea, from))}`)}
           >
             <MessageCircle size={15} /> {c.ask}
           </button>

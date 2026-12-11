@@ -40,11 +40,15 @@ def compose(user: dict, now: datetime) -> tuple[str, str]:
         ret = ((best["last_price"] or best["entry"]) / best["entry"] - 1) * 100
         parts.append(f"tus {len(open_ideas)} ideas abiertas: la mejor es {best['ticker']} ({ret:+.1f}%)"
                       if es else f"your {len(open_ideas)} open ideas: best is {best['ticker']} ({ret:+.1f}%)")
-    setups = (snap.get("setups") or {}).get("items") or []
+    featured = snap.get("setups") or {}
+    setups = featured.get("items") or []
     if setups:
-        top = setups[0]
-        parts.append(f"idea del día: {top['ticker']} ({round(top['win_pct'])}% de probabilidad)" if es
-                      else f"idea of the day: {top['ticker']} ({round(top['win_pct'])}% odds)")
+        from cecil.strategies import NAMES
+
+        names = ", ".join(s["ticker"] for s in setups[:3])
+        how = NAMES.get(featured.get("strategy") or "", ("", ""))[0 if es else 1]
+        parts.append((f"ideas del día ({how}): {names}" if how else f"ideas del día: {names}") if es
+                     else (f"today's ideas ({how}): {names}" if how else f"today's ideas: {names}"))
     if not open_ideas:
         parts.append("sigue una idea y te aviso cuando se mueva" if es
                      else "follow an idea and I'll tell you when it moves")

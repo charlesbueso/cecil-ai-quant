@@ -87,16 +87,32 @@ def validate_plan(action: str, entry: float, target: float, stop: float, horizon
 def create_rec(*, user_id: int | None, conversation_id: int | None, turn_id: int | None,
                ticker: str, action: str, entry: float, target: float | None, stop: float | None,
                horizon_days: int, conviction: str | None, thesis: str | None,
-               win_pct: float | None, odds_raw: float | None = None) -> dict[str, Any]:
+               win_pct: float | None, odds_raw: float | None = None,
+               source: str = "chat") -> dict[str, Any]:
     t = clean_ticker(ticker)
     rid = db.execute(
         "INSERT INTO ideas (kind, user_id, conversation_id, turn_id, source, ticker, action, entry, "
         "target, stop, horizon_days, conviction, thesis, win_pct, odds_raw, expires_at, last_price, "
-        "spy_entry) VALUES ('rec',?,?,?,'chat',?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (user_id, conversation_id, turn_id, t, action, entry, target or None, stop or None,
+        "spy_entry) VALUES ('rec',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (user_id, conversation_id, turn_id, source, t, action, entry, target or None, stop or None,
          int(horizon_days), conviction, (thesis or "")[:200], win_pct, odds_raw,
          _expiry(int(horizon_days)), entry, _last_close("SPY")))
     return public(db.query_one("SELECT * FROM ideas WHERE id = ?", (rid,)))  # type: ignore[arg-type]
+
+
+def record_today(strategy_id: str, items: list[dict[str, Any]]) -> int:
+    """Put the ideas Today shows into the track record (once per open idea per strategy)."""
+    source, made = f"today:{strategy_id}", 0
+    for it in items:
+        if db.query_one("SELECT 1 FROM ideas WHERE kind = 'rec' AND source = ? AND ticker = ? "
+                        "AND status = 'open'", (source, it["ticker"])):
+            continue
+        create_rec(user_id=None, conversation_id=None, turn_id=None, ticker=it["ticker"],
+                   action="buy", entry=it["entry"], target=it["target"], stop=it["stop"],
+                   horizon_days=it["days"], conviction=None, thesis=f"Today: {strategy_id}",
+                   win_pct=it.get("win_pct"), source=source)
+        made += 1
+    return made
 
 
 def follow(user_id: int, *, rec_id: int | None = None, ticker: str | None = None,
@@ -179,9 +195,55 @@ def track_record() -> dict[str, Any]:
     rows = db.query("SELECT * FROM ideas WHERE kind = 'rec' AND action = 'buy' "
                     "ORDER BY created_at DESC LIMIT 1000")
     recent = [{k: p[k] for k in ("ticker", "status", "return_pct", "spy_return_pct", "created_at",
-                                 "closed_at", "win_pct", "horizon_days")}
+                                 "closed_at", "win_pct", "horizon_days", "source")}
               for p in (public(r) for r in rows if r["status"] != "open")][:20]
-    return {"stats": _stats(rows), "recent": recent}
+    by_source: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        by_source.setdefault(r["source"] or "chat", []).append(r)
+    return {"stats": _stats(rows), "recent": recent,
+            "by_source": {k: _stats(v) for k, v in sorted(by_source.items())}}
+
+
+FOLLOW_RULE = (
+    "Following an idea is paper tracking only: it does NOT mean the user bought the stock. Never "
+    "assume they hold a position, never search their finances for it, and say 'el plan' / 'la "
+    "idea' (not 'tu posición') unless they tell you in this conversation that they bought, and "
+    "at what price. When they ask how a followed idea is going, answer from these numbers and "
+    "the strategy behind it (the rules it was picked by and its exits), check today's price, and "
+    "say whether the plan still holds. Do not record a new plan for the same ticker unless they "
+    "ask for one.")
+
+
+def turn_note(user_id: int) -> str:
+    """The user's followed ideas, for Cecil's turn notes."""
+    from cecil import strategies
+
+    rows = db.query("SELECT * FROM ideas WHERE kind = 'follow' AND user_id = ? AND "
+                    "(status = 'open' OR closed_at >= ?) ORDER BY created_at DESC LIMIT 12",
+                    (user_id, _iso(_now() - timedelta(days=10))))
+    if not rows:
+        return "The user follows no trade ideas."
+    parts = []
+    for r in rows:
+        p = public(r)
+        src, thesis = r["source"], None
+        if r["rec_id"]:  # followed from a plan card: the plan's own origin and thesis
+            rec = db.query_one("SELECT source, thesis FROM ideas WHERE id = ?", (r["rec_id"],))
+            if rec:
+                src, thesis = rec["source"], rec["thesis"]
+        how = strategies.describe_source(src)
+        if thesis and not (src or "").startswith("today"):
+            how += f" (thesis: {thesis})"
+        state = ("open" if r["status"] == "open"
+                 else f"closed {r['status']} on {(r['closed_at'] or '')[:10]}")
+        now = f", last ${r['last_price']:.2f} ({p['return_pct']:+.1f}%)" if (
+            r["last_price"] and p["return_pct"] is not None) else ""
+        parts.append(
+            f"- {r['ticker']} #{r['id']}: followed {r['created_at'][:10]}, entry "
+            f"${r['entry']:.2f}, target ${r['target']:.2f}, stop ${r['stop']:.2f}, "
+            f"{r['horizon_days']} trading days (ends ~{r['expires_at'][:10]}){now}; {state}. "
+            f"Source: {how}.")
+    return "Trade ideas the user follows (USD):\n" + "\n".join(parts) + "\n" + FOLLOW_RULE
 
 
 # ── Monitoring ───────────────────────────────────────────────────────

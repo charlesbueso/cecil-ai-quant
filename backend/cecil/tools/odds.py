@@ -101,6 +101,25 @@ def universe_base_pct(h: int, tgt: float, stp: float) -> float:
 
 
 def _download_universe() -> dict[str, pd.DataFrame]:
+    """~2 years of daily bars per ticker: the S&P 500 + Cecil's names from the market store,
+    or (before the store exists) a direct download of the original ~100 names."""
+    from cecil import marketstore
+
+    store = marketstore.get()
+    if store is not None:
+        def from_store() -> dict[str, pd.DataFrame]:
+            out = {}
+            for t in store.tickers:
+                df = store.frame(t)
+                if df is not None and len(df) > 250:
+                    out[t] = df[["High", "Low", "Close", "Volume"]]
+            if not out:
+                raise DataError("Couldn't read market history for the screen.")
+            return out
+
+        # marketstore.refresh() forgets this key, so a new day's prices are read right away
+        return _cached(("universe", "store"), 7 * 3600, from_store, timeout_s=90)
+
     import yfinance as yf
 
     def fetch():

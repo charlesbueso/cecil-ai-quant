@@ -186,3 +186,51 @@ def test_owner_sees_friends_full_answers_in_analytics(client, owner, friend, fak
     assert turn["answer"] == "Compra MU arriba de $100, objetivo $120, stop $92."
     assert turn["plans"] == []
     assert client.get(f"/api/admin/analytics/conversations/{cid}", headers=friend).status_code == 403
+
+
+def test_clarify_only_for_a_bare_message(client, friend, fake_claude):
+    ask = {"route": "clarify", "clarify_question": "¿Cuál?", "clarify_options": ["AAPL", "MSFT"]}
+    fake_claude.judge = ask
+    evs = chat(client, friend, "¿es buena?")
+    assert any(e["type"] == "clarify" for e in evs)
+    # a question with a subject gets answered, even if the dispatcher wanted to ask first
+    fake_claude.turns = [([text("Así le fue a tu cuenta.")], "end_turn")]
+    evs = chat(client, friend, "Como se vio afectada mi cuenta de Fidelity de 2024 a 2026?")
+    assert not any(e["type"] == "clarify" for e in evs)
+    # and so does anything mid-conversation ("avísame si llega a 69")
+    conv = next(e for e in evs if e["type"] == "done")["conversation_id"]
+    fake_claude.turns = [([text("Listo.")], "end_turn")]
+    evs = chat(client, friend, "Avisame si llega a 69", conversation_id=conv)
+    assert not any(e["type"] == "clarify" for e in evs)
+
+
+def test_followed_ideas_reach_cecil_without_assuming_a_purchase(client, friend, fake_claude, monkeypatch):
+    from cecil import ideas
+
+    monkeypatch.setattr(ideas, "_last_close", lambda t: 500.0)
+    monkeypatch.setattr(ideas, "monitor", lambda: 0)  # no background pricing thread
+    r = client.post(
+        "/api/ideas/follow",
+        json={
+            "ticker": "RBLX",
+            "entry": 64.5,
+            "target": 77.4,
+            "stop": 58.05,
+            "horizon_days": 60,
+            "source": "today:momentum",
+        },
+        headers=friend,
+    )
+    assert r.status_code == 200, r.text
+    bad = client.post(
+        "/api/ideas/follow",
+        json={"ticker": "MU", "entry": 1, "target": 2, "stop": 0.5, "source": "x; drop"},
+        headers=friend,
+    )
+    assert bad.status_code == 422
+    fake_claude.turns = [([text("Va bien el plan.")], "end_turn")]
+    chat(client, friend, "¿Cómo va la idea de RBLX que sigo?")
+    notes = [c for c in fake_claude.calls if c["kind"] == "chat"][0]["messages"][-1]["content"]
+    assert "RBLX" in notes and "entry $64.50" in notes and "60 trading days" in notes
+    assert "12-month momentum" in notes and "200-day average" in notes
+    assert "does NOT mean the user bought" in notes

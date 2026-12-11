@@ -1,3 +1,9 @@
+import type { Idea } from "@/lib/api";
+
+const usd = (v: number | null) => (v === null ? "-" : `$${v.toFixed(2)} USD`);
+const day = (iso: string, lang: "es" | "en") =>
+  new Date(iso).toLocaleDateString(lang === "es" ? "es-MX" : "en-US", { day: "numeric", month: "short" });
+
 export const IDEAS = {
   es: {
     nav: "Mis ideas",
@@ -24,7 +30,12 @@ export const IDEAS = {
     avgReturn: "Rendimiento prom.",
     vsSpy: "Vs S&P 500",
     ask: "Preguntarle a Cecil",
-    askAbout: (t: string) => `¿Cómo va mi idea en ${t}? ¿Mantengo, ajusto el stop o salgo?`,
+    // Neutral on purpose: following is not buying, and Cecil only hears of a purchase from the user.
+    askAbout: (i: Idea, from: string) =>
+      `¿Cómo va la idea de ${i.ticker} que sigo (${from}, desde el ${day(i.created_at, "es")}: entrada ${usd(i.entry)}, objetivo ${usd(i.target)}, stop ${usd(i.stop)}, ${i.horizon_days} días hábiles)? ¿Sigue en pie el plan?`,
+    fromChat: "plan de Cecil en el chat",
+    fromToday: "las ideas de hoy",
+    fromManual: "plan propio",
     emptyTitle: "Todavía no sigues ninguna idea",
     emptyBody: "Toca \"Seguir\" en las ideas de Hoy o en cualquier recomendación de Cecil y yo te aviso cuando pase algo.",
     goToday: "Ver las ideas de hoy",
@@ -63,7 +74,11 @@ export const IDEAS = {
     avgReturn: "Avg return",
     vsSpy: "Vs S&P 500",
     ask: "Ask Cecil",
-    askAbout: (t: string) => `How is my ${t} idea doing? Hold, move the stop or exit?`,
+    askAbout: (i: Idea, from: string) =>
+      `How is the ${i.ticker} idea I follow doing (${from}, since ${day(i.created_at, "en")}: entry ${usd(i.entry)}, target ${usd(i.target)}, stop ${usd(i.stop)}, ${i.horizon_days} trading days)? Does the plan still hold?`,
+    fromChat: "Cecil's plan from a chat",
+    fromToday: "Today's ideas",
+    fromManual: "my own plan",
     emptyTitle: "You're not following any idea yet",
     emptyBody: "Tap \"Follow\" on Today's ideas or on any Cecil recommendation and I'll let you know when something happens.",
     goToday: "See today's ideas",

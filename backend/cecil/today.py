@@ -1,8 +1,8 @@
 """The "Today" screen: market pulse, movers, today's best setups, headlines and a tip.
 
-Everything is refreshed in a background thread (fast data every 10 minutes, the
-setup screen every 6 hours - it takes ~35 s on the Pi Zero), so the endpoint answers
-instantly from memory and nobody waits on yfinance.
+Everything is refreshed in a background thread (fast data every 10 minutes; the market
+store of ~540 stocks once a day after the US close; the featured strategy's picks daily and
+every 6 hours), so the endpoint answers instantly from memory and nobody waits on yfinance.
 """
 
 from __future__ import annotations
@@ -10,14 +10,16 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
 from cecil.tools import market, odds
 
 log = logging.getLogger(__name__)
+MX = ZoneInfo("America/Mexico_City")  # the strategy of the day turns over at local midnight
 
 PULSE: list[tuple[str, str, str]] = [
     ("^GSPC", "S&P 500", "S&P 500"),
@@ -69,7 +71,8 @@ TIPS = {
 }
 
 _state: dict[str, Any] = {"pulse": [], "movers": {"up": [], "down": []}, "news": [],
-                          "setups": None, "updated_at": None, "setups_at": None}
+                          "setups": None, "updated_at": None, "setups_at": None,
+                          "setups_day": None}
 _lock = threading.Lock()
 _started = False
 # Market data hiccups are normal (Yahoo throttles, Wi-Fi blips). A job logs ERROR - which
@@ -182,28 +185,30 @@ def _send_brief() -> None:
     brief.maybe_send()
 
 
+def _local_day() -> date:
+    return datetime.now(MX).date()
+
+
 def _refresh_setups() -> None:
-    r = odds.screen_trade_setups(10, 10, 5, 3)
-    setups = []
-    for row in r["top"]:
-        if not row["estimate"]["has_edge"]:
-            continue  # never show an idea whose honest odds don't beat its break-even
-        last = row["now"]["last_close"]
-        setups.append({
-            "ticker": row["ticker"],
-            "entry": last,
-            "target": round(last * 1.10, 2) if last else None,
-            "stop": round(last * 0.95, 2) if last else None,
-            "win_pct": row["estimate"]["target_first_pct"],  # honest odds, not raw history
-            "history_pct": row["last_2y"]["target_before_stop_pct"],
-            "stop_pct": row["last_2y"]["stop_first_pct"],
-            "recent_win_pct": row["last_6m"]["target_before_stop_pct"],
-            "ev_pct": row["last_2y"]["expected_value_per_trade_pct"],
-            "trend_20d_pct": row["now"]["return_20d_pct"],
-        })
+    """Today's featured strategy and its picks (see cecil/strategies.py), each also recorded
+    in Cecil's track record so every strategy is measured live, not just in the backtest."""
+    from cecil import ideas, strategies
+
+    day = _local_day()
+    featured = strategies.today(day)
+    if featured:
+        ideas.record_today(featured["strategy"], featured["items"])
     with _lock:
-        _state.update(setups={"horizon_days": 10, "target_pct": 10, "stop_pct": 5,
-                              "items": setups}, setups_at=_now())
+        _state.update(setups=featured, setups_at=_now(), setups_day=day.isoformat())
+
+
+def _refresh_store() -> None:
+    from cecil import marketstore
+
+    if marketstore.due():
+        marketstore.refresh()
+        with _lock:
+            _state["setups_day"] = None  # new prices: pick again
 
 
 def _loop() -> None:
@@ -214,9 +219,11 @@ def _loop() -> None:
         _run("today: fast refresh", _refresh_fast)
         _run("ideas: monitor", _monitor_ideas)
         _run("brief", _send_brief)
-        if time.monotonic() - last_setups > 6 * 3600 or _state["setups"] is None:
-            if _run("today: setups refresh", _refresh_setups):
-                last_setups = time.monotonic()
+        _run("market store", _refresh_store)
+        stale = (time.monotonic() - last_setups > 6 * 3600 or _state["setups"] is None
+                 or _state.get("setups_day") != _local_day().isoformat())
+        if stale and _run("today: setups refresh", _refresh_setups):
+            last_setups = time.monotonic()
         time.sleep(600)
 
 

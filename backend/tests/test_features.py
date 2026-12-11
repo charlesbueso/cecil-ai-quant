@@ -57,7 +57,7 @@ def test_brief_once_per_market_day(make_user, monkeypatch):
     assert brief.maybe_send(datetime(2026, 12, 5, 8, 0, tzinfo=MX)) == 0  # Saturday
     assert brief.maybe_send(datetime(2026, 12, 8, 6, 0, tzinfo=MX)) == 0  # too early
     n = db.query_one("SELECT title, body FROM notifications WHERE kind = 'brief'")
-    assert "S&P 500 -1.2%" in n["body"] and "MU (42%" in n["body"]
+    assert "S&P 500 -1.2%" in n["body"] and "ideas del día: MU" in n["body"]
 
 
 def test_import_v1_idempotent_and_links_owner(tmp_path, make_user):

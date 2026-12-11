@@ -8,6 +8,7 @@ afford. So:
 - the service runs a refresh in a separate, low-priority process (refresh_in_child), so
   whatever the download allocates is returned to the system when it exits, and it is skipped
   while the Pi is short of memory. Doing it in-process once froze the Zero (2026-12-11);
+  it was the burst of parallel downloads that hung its Wi-Fi driver, so requests are serial;
 - a refresh runs once a day after the US close; readers get the last good copy meanwhile.
 """
 
@@ -37,6 +38,8 @@ DAYS_KEPT = 560  # ~2.2 years: the 2-year hit rates need 504 + horizon days
 CHUNK = 20
 MIN_FREE_MB = 150  # MemAvailable needed to start a refresh
 CHILD_TIMEOUT_S = 1800
+# A burst of 40 parallel downloads wedged the Zero's Wi-Fi driver (brcmfmac) on 2026-12-11.
+PAUSE_S = 1.0
 NY = ZoneInfo("America/New_York")
 
 
@@ -184,6 +187,8 @@ def refresh(force: bool = False) -> Store:
                             (False, [] if stale else [t for t in tickers if t not in missing])):
             for i in range(0, len(group), CHUNK):
                 part = group[i:i + CHUNK]
+                if i:
+                    time.sleep(PAUSE_S)  # gentle on the Zero's Wi-Fi chip
                 try:
                     frames.update(_download(part, "3y" if full else "1mo"))
                 except Exception as exc:  # one bad chunk keeps the old data for those names
